@@ -1,6 +1,6 @@
 """API key detector for various providers."""
 import re
-from scanner.plugin_interface import DetectorPlugin, PluginMeta, rule
+from scanner.plugin_interface import DetectorPlugin, rule
 
 
 @rule(

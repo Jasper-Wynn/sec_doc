@@ -88,7 +88,8 @@ def process_file(file_path, scanner_engine, strategy, output_dir) -> Tuple[Optio
     try:
         return handler.process(file_path, scanner_engine, strategy, output_dir)
     except Exception as e:
-        return None, {'file': str(file_path), 'matches': [], 'error': str(e)}
+        error = f"{type(e).__name__}: {e}"
+        return None, {'file': str(file_path), 'matches': [], 'error': error}
 
 
 def get_supported_extensions():

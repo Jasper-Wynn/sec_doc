@@ -3,10 +3,17 @@
 from pathlib import Path
 from typing import Optional, List, Tuple
 import importlib
+import re
 
-import tree_sitter
 from tree_sitter import Language, Parser
 
+from handlers.common import (
+    best_structured_match_type,
+    build_output_path,
+    coerce_strategy,
+    match_to_dict,
+    scan_structured_value,
+)
 from scanner.engine import ScannerEngine
 from scanner.models import SensitiveMatch, RedactionStrategy
 
@@ -80,15 +87,15 @@ class CodeHandler:
         except Exception:
             return None
 
-    def _find_strings_and_comments(self, root) -> List[tuple]:
+    def _find_strings_and_comments(self, root) -> List:
         """Walk AST to find string literal and comment nodes."""
         results = []
 
         def walk(node):
             if node.type in self.STRING_NODE_TYPES:
-                results.append((node, 'string'))
+                results.append(node)
             elif node.type in self.COMMENT_NODE_TYPES:
-                results.append((node, 'comment'))
+                results.append(node)
             for child in node.children:
                 walk(child)
 
@@ -99,32 +106,76 @@ class CodeHandler:
         if not self._source and not self.load():
             return []
 
-        root = self._parse()
-        if root is None:
-            return scanner_engine.scan_text(self._source)
-
-        # Phase 1: AST scan — entities within string/comment nodes
+        # Phase 1: regex/plugins first for key-value style lines in code/config snippets.
         matches = []
-        for node, kind in self._find_strings_and_comments(root):
-            text = self._source[node.start_byte:node.end_byte]
-            node_matches = scanner_engine.scan_text(text, offset=node.start_byte)
-            matches.extend(node_matches)
-
-        # Phase 2: Full-line scan via direct plugin calls — for context-dependent
-        # patterns (password=..., DB_PASSWORD = "...") that need the full line
-        existing = {(m.start, m.end, m.type) for m in matches}
+        handled_ranges = []
+        existing = set()
         offset = 0
         for line in self._source.splitlines():
             line_start = self._source.find(line, offset)
             if line_start < 0:
                 offset += len(line) + 1
                 continue
-            for plugin in scanner_engine.enabled_plugins:
-                for m in plugin.detect(line, offset=line_start):
-                    if (m.start, m.end, m.type) not in existing:
-                        matches.append(m)
-                        existing.add((m.start, m.end, m.type))
+
+            if re.search(r'[:=]', line):
+                line_matches = []
+                structured = _extract_structured_assignment(line)
+                if structured:
+                    key_name, value = structured
+                    structured_matches, plugin_mode = scan_structured_value(scanner_engine, key_name, value)
+                    value_start = line.find(value)
+                    if value_start >= 0:
+                        if plugin_mode:
+                            line_matches.append(SensitiveMatch(
+                                type=best_structured_match_type(structured_matches),
+                                value=value,
+                                start=line_start + value_start,
+                                end=line_start + value_start + len(value),
+                                confidence=max((m.confidence for m in structured_matches), default=1.0),
+                                metadata={"structured_full_value": True, "key": key_name},
+                            ))
+                        else:
+                            for m in structured_matches:
+                                local_start = value.find(m.value)
+                                if local_start < 0:
+                                    continue
+                                line_matches.append(SensitiveMatch(
+                                    type=m.type,
+                                    value=m.value,
+                                    start=line_start + value_start + local_start,
+                                    end=line_start + value_start + local_start + len(m.value),
+                                    confidence=m.confidence,
+                                    metadata=m.metadata,
+                                ))
+                else:
+                    for plugin in scanner_engine.enabled_plugins:
+                        line_matches.extend(plugin.detect(line, offset=line_start))
+                if line_matches:
+                    handled_ranges.append((line_start, line_start + len(line)))
+                    for m in line_matches:
+                        key = (m.start, m.end, m.type)
+                        if key not in existing:
+                            matches.append(m)
+                            existing.add(key)
+
             offset = line_start + len(line) + 1
+
+        root = self._parse()
+        if root is None:
+            if matches:
+                return sorted(matches, key=lambda m: m.start)
+            return scanner_engine.scan_text(self._source)
+
+        for node in self._find_strings_and_comments(root):
+            if any(node.start_byte >= start and node.end_byte <= end for start, end in handled_ranges):
+                continue
+            text = self._source[node.start_byte:node.end_byte]
+            node_matches = scanner_engine.scan_text(text, offset=node.start_byte)
+            for m in node_matches:
+                key = (m.start, m.end, m.type)
+                if key not in existing:
+                    matches.append(m)
+                    existing.add(key)
 
         # Dedup same-span different-type: prefer specific type over sensitive_key
         type_priority = {'password': 1, 'api_key': 2, 'jwt': 3, 'sensitive_key': 99}
@@ -153,15 +204,17 @@ class CodeHandler:
         result = self._source
         for m in sorted(matches, key=lambda m: m.start, reverse=True):
             original = result[m.start:m.end]
-            repl = self._apply_strategy(original, m.value, strategy, m.type)
+            repl = self._apply_strategy(original, m.value, strategy, m.type, m.metadata)
             result = result[:m.start] + repl + result[m.end:]
 
         return result
 
     @staticmethod
     def _apply_strategy(original: str, value: str, strategy: RedactionStrategy,
-                        match_type: str) -> str:
+                        match_type: str, metadata: dict | None = None) -> str:
         import hashlib
+        if metadata and metadata.get("structured_full_value"):
+            return '*' * len(original)
         if strategy == RedactionStrategy.FULL:
             return '*' * len(original)
         elif strategy == RedactionStrategy.MASK:
@@ -199,22 +252,24 @@ class CodeHandler:
             return None, {'file': str(self.file_path), 'matches': [], 'error': 'Failed to load'}
 
         matches = self.scan(scanner_engine)
-        strat = RedactionStrategy(strategy) if isinstance(strategy, str) else strategy
-        redacted = self.redact(scanner_engine, strategy=strat, matches=matches)
+        redacted = self.redact(scanner_engine, strategy=coerce_strategy(strategy), matches=matches)
 
-        output_path = Path(output_dir) / f"{self.file_path.stem}_redacted{self.file_path.suffix}"
+        output_path = build_output_path(self.file_path, output_dir)
         self.save(str(output_path), redacted)
 
         return output_path, {
             'file': str(self.file_path),
-            'matches': [_m2d(m) for m in matches],
+            'matches': [match_to_dict(m) for m in matches],
             'redacted_file': str(output_path),
         }
 
 
-def _m2d(m: SensitiveMatch) -> dict:
-    return {
-        'type': m.type, 'value': m.value,
-        'start': m.start, 'end': m.end,
-        'confidence': m.confidence, 'context': m.context or '',
-    }
+def _extract_structured_assignment(line: str) -> Optional[tuple[str, str]]:
+    match = re.search(r'["\']?([A-Za-z_][A-Za-z0-9_\-]*)["\']?\s*[:=]\s*(.+)', line)
+    if not match:
+        return None
+    key_name = match.group(1)
+    value = match.group(2).strip().rstrip(',')
+    if len(value) >= 2 and value[0] in "\"'" and value[-1] == value[0]:
+        value = value[1:-1]
+    return key_name, value

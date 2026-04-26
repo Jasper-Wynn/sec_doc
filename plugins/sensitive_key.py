@@ -1,6 +1,6 @@
 """Sensitive key-name detector for config files."""
 import re
-from scanner.plugin_interface import DetectorPlugin, PluginMeta, rule
+from scanner.plugin_interface import DetectorPlugin, rule
 
 
 @rule(
@@ -16,6 +16,8 @@ class SensitiveKeyPlugin(DetectorPlugin):
         'session_key', 'encryption_key', 'database_url', 'db_password',
         'jwt_secret', 'signing_key', 'api_secret', 'access_token',
         'refresh_token', 'client_secret', 'webhook_secret', 'aws_secret',
+        'aws_access_key', 'aws_access_key_id', 'aws_secret_access_key',
+        'github_token', 'gitlab_token', 'slack_token', 'bearer_token',
         'ssh_key', 'passphrase', 'license_key',
     ]
 

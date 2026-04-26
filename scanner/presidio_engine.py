@@ -1,13 +1,14 @@
 """Presidio-backed scanner engine with plugin-based custom recognizers."""
 
 import hashlib
+import os
+import tempfile
 from typing import List, Dict, Optional
 from pathlib import Path
 
 from presidio_analyzer import AnalyzerEngine, RecognizerRegistry
 from presidio_analyzer import EntityRecognizer, RecognizerResult
 from presidio_anonymizer import AnonymizerEngine
-from presidio_anonymizer.entities import OperatorConfig
 
 from scanner.models import SensitiveMatch, RedactionStrategy, RedactionDetail
 from scanner.plugin_interface import PluginLoader, DetectorPlugin
@@ -71,11 +72,24 @@ class PresidioScannerEngine:
     ]
 
     def __init__(self, plugins_dir: Optional[str] = None):
+        self._configure_tldextract()
         self._loader = PluginLoader(plugins_dir)
         self._plugins: Dict[str, DetectorPlugin] = {}
-        self._plugin_priorities: Dict[str, int] = {}
         self._analyzer: Optional[AnalyzerEngine] = None
         self._anonymizer = AnonymizerEngine()
+
+    @staticmethod
+    def _configure_tldextract() -> None:
+        cache_dir = Path(tempfile.gettempdir()) / "sec_doc_tldextract"
+        os.environ.setdefault("TLDEXTRACT_CACHE", str(cache_dir))
+        try:
+            import tldextract
+            tldextract.extract = tldextract.TLDExtract(
+                suffix_list_urls=(),
+                cache_dir=os.environ["TLDEXTRACT_CACHE"],
+            )
+        except Exception:
+            pass
 
     def load_plugins(self) -> 'PresidioScannerEngine':
         """Load our plugins AND register them as Presidio recognizers."""
@@ -86,10 +100,9 @@ class PresidioScannerEngine:
         registry.load_predefined_recognizers(languages=["en"])
 
         # Register each plugin as an EntityRecognizer
-        for name, plugin in self._plugins.items():
+        for plugin in self._plugins.values():
             recognizer = PluginEntityRecognizer(plugin)
             registry.add_recognizer(recognizer)
-            self._plugin_priorities[plugin.meta.type] = plugin.meta.priority
 
         self._analyzer = AnalyzerEngine(registry=registry)
         return self
@@ -140,10 +153,9 @@ class PresidioScannerEngine:
 
             match_type = self._map_type(r.entity_type)
 
-            # Attach priority metadata for dedup
-            priority = self._plugin_priorities.get(match_type, 50)
-            metadata = {"source": "custom_plugin" if r.entity_type in enabled_types else "presidio_builtin",
-                        "priority": priority}
+            metadata = {
+                "source": "custom_plugin" if r.entity_type in enabled_types else "presidio_builtin",
+            }
 
             matches.append(SensitiveMatch(
                 type=match_type,
@@ -191,7 +203,7 @@ class PresidioScannerEngine:
         details = []
         for m in sorted_m:
             original = redacted[m.start:m.end] if m.start < len(redacted) else m.value
-            repl = self._apply(original, m.value, strategy, m.type)
+            repl = self._apply(original, m.value, strategy, m.type, m.metadata)
             redacted = redacted[:m.start] + repl + redacted[m.end:]
             details.append(RedactionDetail(
                 original_value=m.value, redacted_value=repl,
@@ -199,7 +211,9 @@ class PresidioScannerEngine:
         return redacted, details
 
     def _apply(self, original: str, value: str, strategy: RedactionStrategy,
-               match_type: str) -> str:
+               match_type: str, metadata: Optional[Dict] = None) -> str:
+        if metadata and metadata.get("structured_full_value"):
+            return '*' * len(original)
         if strategy == RedactionStrategy.FULL:
             return '*' * len(original)
         elif strategy == RedactionStrategy.MASK:
@@ -218,42 +232,21 @@ class PresidioScannerEngine:
             return f"[{match_type}_REDACTED]"
         return '*' * len(original)
 
-    # ── dedup with priority awareness ─────────────────────────────
+    # ── dedup exact duplicate spans only ──────────────────────────
 
     def _deduplicate(self, matches: List[SensitiveMatch]) -> List[SensitiveMatch]:
         if not matches:
             return []
-        matches.sort(key=lambda m: (m.start, -m.confidence, m.metadata.get('priority', 50)))
+        matches.sort(key=lambda m: (m.start, m.end, m.type))
         result = []
+        seen_spans = set()
         for m in matches:
-            handled = False
-            for i, ex in enumerate(result):
-                if not m.overlaps_with(ex):
-                    continue
-                # One match is strictly inside the other AND different type → keep both
-                # (e.g. IP inside URL, email inside connection string)
-                if m.type != ex.type:
-                    m_in_ex = m.start >= ex.start and m.end <= ex.end
-                    ex_in_m = ex.start >= m.start and ex.end <= m.end
-                    if m_in_ex or ex_in_m:
-                        continue  # skip, keep both
-                # Same type or similar span → dedup by priority/confidence
-                if self._should_replace(ex, m):
-                    result[i] = m
-                handled = True
-                break
-            if not handled:
-                result.append(m)
-        result.sort(key=lambda m: m.start)
+            span = (m.start, m.end)
+            if span in seen_spans:
+                continue
+            seen_spans.add(span)
+            result.append(m)
         return result
-
-    @staticmethod
-    def _should_replace(existing: SensitiveMatch, incoming: SensitiveMatch) -> bool:
-        if incoming.confidence > existing.confidence:
-            return True
-        if incoming.confidence == existing.confidence:
-            return incoming.metadata.get('priority', 50) < existing.metadata.get('priority', 50)
-        return False
 
 
 def create_default_engine(plugins_dir: Optional[str] = None) -> PresidioScannerEngine:

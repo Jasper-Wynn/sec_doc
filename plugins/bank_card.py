@@ -1,6 +1,6 @@
 """Bank card number detector (16-19 digits, Luhn check)."""
 import re
-from scanner.plugin_interface import DetectorPlugin, PluginMeta, rule
+from scanner.plugin_interface import DetectorPlugin, rule
 
 
 @rule(

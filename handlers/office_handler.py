@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import List, Optional, Tuple
 import hashlib
 
+from handlers.common import build_output_path, coerce_strategy, match_to_dict
 from scanner.models import SensitiveMatch, RedactionStrategy
 
 
@@ -168,13 +169,12 @@ class DocxHandler:
         if not self.load():
             return None, {'file': str(self.file_path), 'matches': [], 'error': 'Failed to load'}
         matches = self.scan(scanner_engine)
-        strat = RedactionStrategy(strategy) if isinstance(strategy, str) else strategy
-        self.redact(scanner_engine, strategy=strat)
-        output_path = Path(output_dir) / f"{self.file_path.stem}_redacted{self.file_path.suffix}"
+        self.redact(scanner_engine, strategy=coerce_strategy(strategy))
+        output_path = build_output_path(self.file_path, output_dir)
         self.save(str(output_path))
         return output_path, {
             'file': str(self.file_path),
-            'matches': [_m2d(m) for m in matches],
+            'matches': [match_to_dict(m) for m in matches],
             'redacted_file': str(output_path),
         }
 
@@ -234,13 +234,12 @@ class XlsxHandler:
         if not self.load():
             return None, {'file': str(self.file_path), 'matches': [], 'error': 'Failed to load'}
         matches = self.scan(scanner_engine)
-        strat = RedactionStrategy(strategy) if isinstance(strategy, str) else strategy
-        self.redact(scanner_engine, strategy=strat)
-        output_path = Path(output_dir) / f"{self.file_path.stem}_redacted{self.file_path.suffix}"
+        self.redact(scanner_engine, strategy=coerce_strategy(strategy))
+        output_path = build_output_path(self.file_path, output_dir)
         self.save(str(output_path))
         return output_path, {
             'file': str(self.file_path),
-            'matches': [_m2d(m) for m in matches],
+            'matches': [match_to_dict(m) for m in matches],
             'redacted_file': str(output_path),
         }
 
@@ -340,20 +339,11 @@ class PptxHandler:
         if not self.load():
             return None, {'file': str(self.file_path), 'matches': [], 'error': 'Failed to load'}
         matches = self.scan(scanner_engine)
-        strat = RedactionStrategy(strategy) if isinstance(strategy, str) else strategy
-        self.redact(scanner_engine, strategy=strat)
-        output_path = Path(output_dir) / f"{self.file_path.stem}_redacted{self.file_path.suffix}"
+        self.redact(scanner_engine, strategy=coerce_strategy(strategy))
+        output_path = build_output_path(self.file_path, output_dir)
         self.save(str(output_path))
         return output_path, {
             'file': str(self.file_path),
-            'matches': [_m2d(m) for m in matches],
+            'matches': [match_to_dict(m) for m in matches],
             'redacted_file': str(output_path),
         }
-
-
-def _m2d(m: SensitiveMatch) -> dict:
-    return {
-        'type': m.type, 'value': m.value,
-        'start': m.start, 'end': m.end,
-        'confidence': m.confidence, 'context': m.context or '',
-    }

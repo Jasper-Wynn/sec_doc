@@ -3,10 +3,18 @@
 import json
 import re
 import os
-from typing import List, Dict, Any, Optional, Tuple
+from typing import Any, List, Dict, Optional, Tuple
 from abc import ABC, abstractmethod
 from collections import OrderedDict
 
+from handlers.common import (
+    best_structured_match_type,
+    build_output_path,
+    coerce_strategy,
+    is_scannable_scalar,
+    match_to_dict,
+    scan_structured_value,
+)
 from scanner.engine import ScannerEngine
 from scanner.models import SensitiveMatch, RedactionStrategy
 
@@ -22,8 +30,12 @@ class BaseConfigHandler(ABC):
     def load(self, file_path: str) -> bool: ...
     @abstractmethod
     def scan(self, scanner_engine: ScannerEngine) -> List[SensitiveMatch]: ...
-    @abstractmethod
-    def redact(self, scanner_engine: ScannerEngine, strategy: RedactionStrategy) -> str: ...
+
+    def redact(self, scanner_engine: ScannerEngine, strategy: RedactionStrategy) -> str:
+        if not self.matches:
+            return self.raw_content
+        redacted, _ = scanner_engine.redact_text(self.raw_content, matches=self.matches, strategy=strategy)
+        return redacted
 
     def save(self, output_path: str) -> bool:
         try:
@@ -40,31 +52,98 @@ class BaseConfigHandler(ABC):
         if not self.load(self.file_path):
             return None, {'file': self.file_path, 'matches': [], 'error': 'Failed to load'}
         matches = self.scan(scanner_engine)
-        strat = RedactionStrategy(strategy) if isinstance(strategy, str) else strategy
-        redacted = self.redact(scanner_engine, strat)
+        redacted = self.redact(scanner_engine, coerce_strategy(strategy))
         self.raw_content = redacted
 
-        p = __import__('pathlib').Path(file_path)
-        output_path = __import__('pathlib').Path(output_dir) / f"{p.stem}_redacted{p.suffix}"
+        output_path = build_output_path(file_path, output_dir)
         self.save(str(output_path))
         return output_path, {
             'file': self.file_path,
-            'matches': [_m2d(m) for m in matches],
+            'matches': [match_to_dict(m) for m in matches],
             'redacted_file': str(output_path),
         }
 
 
 def _scan_value(scanner_engine, value: str, raw_content: str, key_path: str, matches: list):
     """Scan a string value and add matches with positions in raw content."""
-    found = scanner_engine.scan_text(value)
-    for m in found:
-        pos = raw_content.find(m.value)
+    seen = {(m.type, m.start, m.end) for m in matches}
+    leaf_key = _leaf_key(key_path)
+    structured_matches, plugin_mode = scan_structured_value(scanner_engine, leaf_key, value)
+
+    if plugin_mode:
+        pos = _find_value_position(raw_content, key_path, value)
         if pos >= 0:
+            match_type = best_structured_match_type(structured_matches)
+            span = (match_type, pos, pos + len(value))
+            if span not in seen:
+                matches.append(SensitiveMatch(
+                    type=match_type,
+                    value=value,
+                    start=pos,
+                    end=pos + len(value),
+                    confidence=max((m.confidence for m in structured_matches), default=1.0),
+                    metadata={"key": key_path, "structured_full_value": True},
+                ))
+                seen.add(span)
+        return
+
+    for m in structured_matches:
+        pos = _find_value_position(raw_content, key_path, m.value)
+        if pos >= 0 and (m.type, pos, pos + len(m.value)) not in seen:
             matches.append(SensitiveMatch(
                 type=m.type, value=m.value,
-                start=pos, end=pos + len(m.value),
-                confidence=m.confidence, metadata={"key": key_path}
+                start=pos,
+                end=pos + len(m.value),
+                confidence=m.confidence,
+                metadata={"key": key_path, **m.metadata},
             ))
+            seen.add((m.type, pos, pos + len(m.value)))
+
+
+def _leaf_key(key_path: str) -> str:
+    return key_path.split('.')[-1].split('[')[0]
+
+
+def _find_value_position(raw_content: str, key_path: str, value: str) -> int:
+    leaf_key = _leaf_key(key_path)
+    patterns = [
+        f'"{leaf_key}"',
+        f"'{leaf_key}'",
+        leaf_key,
+    ]
+    for pattern in patterns:
+        search_from = 0
+        while True:
+            key_pos = raw_content.find(pattern, search_from)
+            if key_pos < 0:
+                break
+            value_pos = raw_content.find(value, key_pos)
+            if value_pos >= 0:
+                between = raw_content[key_pos:value_pos]
+                if ':' in between or '=' in between:
+                    return value_pos
+            search_from = key_pos + len(pattern)
+    return raw_content.find(value)
+
+
+def _scan_nested_data(obj: Any, path: str, raw_content: str, scanner_engine: ScannerEngine,
+                      matches: List[SensitiveMatch]) -> None:
+    if isinstance(obj, dict):
+        for key, value in obj.items():
+            child_path = f"{path}.{key}" if path else str(key)
+            if is_scannable_scalar(value):
+                _scan_value(scanner_engine, str(value), raw_content, child_path, matches)
+            else:
+                _scan_nested_data(value, child_path, raw_content, scanner_engine, matches)
+        return
+
+    if isinstance(obj, list):
+        for index, item in enumerate(obj):
+            child_path = f"{path}[{index}]"
+            if is_scannable_scalar(item):
+                _scan_value(scanner_engine, str(item), raw_content, child_path, matches)
+            else:
+                _scan_nested_data(item, child_path, raw_content, scanner_engine, matches)
 
 
 class JsonHandler(BaseConfigHandler):
@@ -82,27 +161,8 @@ class JsonHandler(BaseConfigHandler):
         self.matches = []
         if self.parsed_data is None:
             return self.matches
-
-        def scan_obj(obj, path=""):
-            if isinstance(obj, dict):
-                for k, v in obj.items():
-                    cp = f"{path}.{k}" if path else k
-                    if isinstance(v, str):
-                        _scan_value(scanner_engine, v, self.raw_content, cp, self.matches)
-                    elif isinstance(v, (dict, list)):
-                        scan_obj(v, cp)
-            elif isinstance(obj, list):
-                for i, item in enumerate(obj):
-                    scan_obj(item, f"{path}[{i}]")
-
-        scan_obj(self.parsed_data)
+        _scan_nested_data(self.parsed_data, "", self.raw_content, scanner_engine, self.matches)
         return self.matches
-
-    def redact(self, scanner_engine: ScannerEngine, strategy: RedactionStrategy) -> str:
-        if not self.matches:
-            return self.raw_content
-        redacted, _ = scanner_engine.redact_text(self.raw_content, matches=self.matches, strategy=strategy)
-        return redacted
 
 
 class YamlHandler(BaseConfigHandler):
@@ -121,27 +181,8 @@ class YamlHandler(BaseConfigHandler):
         self.matches = []
         if self.parsed_data is None:
             return self.matches
-
-        def scan_obj(obj, path=""):
-            if isinstance(obj, dict):
-                for k, v in obj.items():
-                    cp = f"{path}.{k}" if path else str(k)
-                    if isinstance(v, str):
-                        _scan_value(scanner_engine, v, self.raw_content, cp, self.matches)
-                    else:
-                        scan_obj(v, cp)
-            elif isinstance(obj, list):
-                for i, item in enumerate(obj):
-                    scan_obj(item, f"{path}[{i}]")
-
-        scan_obj(self.parsed_data)
+        _scan_nested_data(self.parsed_data, "", self.raw_content, scanner_engine, self.matches)
         return self.matches
-
-    def redact(self, scanner_engine: ScannerEngine, strategy: RedactionStrategy) -> str:
-        if not self.matches:
-            return self.raw_content
-        redacted, _ = scanner_engine.redact_text(self.raw_content, matches=self.matches, strategy=strategy)
-        return redacted
 
 
 class TomlHandler(BaseConfigHandler):
@@ -160,27 +201,8 @@ class TomlHandler(BaseConfigHandler):
         self.matches = []
         if self.parsed_data is None:
             return self.matches
-
-        def scan_obj(obj, path=""):
-            if isinstance(obj, dict):
-                for k, v in obj.items():
-                    cp = f"{path}.{k}" if path else str(k)
-                    if isinstance(v, str):
-                        _scan_value(scanner_engine, v, self.raw_content, cp, self.matches)
-                    else:
-                        scan_obj(v, cp)
-            elif isinstance(obj, list):
-                for i, item in enumerate(obj):
-                    scan_obj(item, f"{path}[{i}]")
-
-        scan_obj(self.parsed_data)
+        _scan_nested_data(self.parsed_data, "", self.raw_content, scanner_engine, self.matches)
         return self.matches
-
-    def redact(self, scanner_engine: ScannerEngine, strategy: RedactionStrategy) -> str:
-        if not self.matches:
-            return self.raw_content
-        redacted, _ = scanner_engine.redact_text(self.raw_content, matches=self.matches, strategy=strategy)
-        return redacted
 
 
 class IniHandler(BaseConfigHandler):
@@ -215,13 +237,6 @@ class IniHandler(BaseConfigHandler):
                     _scan_value(scanner_engine, value, self.raw_content, f"{prefix}{key}", self.matches)
         return self.matches
 
-    def redact(self, scanner_engine: ScannerEngine, strategy: RedactionStrategy) -> str:
-        if not self.matches:
-            return self.raw_content
-        redacted, _ = scanner_engine.redact_text(self.raw_content, matches=self.matches, strategy=strategy)
-        return redacted
-
-
 class EnvHandler(BaseConfigHandler):
     def __init__(self):
         super().__init__()
@@ -254,17 +269,3 @@ class EnvHandler(BaseConfigHandler):
             if isinstance(value, str):
                 _scan_value(scanner_engine, value, self.raw_content, key, self.matches)
         return self.matches
-
-    def redact(self, scanner_engine: ScannerEngine, strategy: RedactionStrategy) -> str:
-        if not self.matches:
-            return self.raw_content
-        redacted, _ = scanner_engine.redact_text(self.raw_content, matches=self.matches, strategy=strategy)
-        return redacted
-
-
-def _m2d(m: SensitiveMatch) -> dict:
-    return {
-        'type': m.type, 'value': m.value,
-        'start': m.start, 'end': m.end,
-        'confidence': m.confidence, 'context': m.context or '',
-    }

@@ -3,6 +3,7 @@
 from pathlib import Path
 from typing import List, Tuple, Optional
 
+from handlers.common import build_output_path, coerce_strategy, match_to_dict
 from scanner.engine import ScannerEngine
 from scanner.models import SensitiveMatch, RedactionStrategy
 
@@ -52,24 +53,13 @@ class PlainTextHandler:
             return None, {'file': str(self.file_path), 'matches': [], 'error': 'Failed to load'}
 
         matches = self.scan(scanner_engine)
-        redacted = self.redact(scanner_engine, strategy=RedactionStrategy(strategy) if isinstance(strategy, str) else strategy)
+        redacted = self.redact(scanner_engine, strategy=coerce_strategy(strategy))
 
-        output_path = Path(output_dir) / f"{self.file_path.stem}_redacted{self.file_path.suffix}"
+        output_path = build_output_path(self.file_path, output_dir)
         self.save(str(output_path), redacted)
 
         return output_path, {
             'file': str(self.file_path),
-            'matches': [_match_to_dict(m) for m in matches],
+            'matches': [match_to_dict(m) for m in matches],
             'redacted_file': str(output_path),
         }
-
-
-def _match_to_dict(m: SensitiveMatch) -> dict:
-    return {
-        'type': m.type,
-        'value': m.value,
-        'start': m.start,
-        'end': m.end,
-        'confidence': m.confidence,
-        'context': m.context or '',
-    }

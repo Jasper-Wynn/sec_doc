@@ -56,17 +56,13 @@ def scan(input_path, output_dir, report_format, recursive, exclude, verbose):
             console.print(f"  [dim]Scanning: {fp}[/dim]")
         try:
             _, report = process_file(fp, engine, 'mask', output_dir)
-            results.append({
-                'file': str(fp),
-                'matches': report.get('matches', []),
-                'status': 'success' if not report.get('error') else 'error',
-            })
+            results.append(_build_result(fp, report=report))
             if report.get('error') and verbose:
                 console.print(f"  [red]Error: {report['error']}[/red]")
         except Exception as e:
             if verbose:
                 console.print(f"  [red]Error: {e}[/red]")
-            results.append({'file': str(fp), 'matches': [], 'status': 'error', 'error': str(e)})
+            results.append(_build_result(fp, error=str(e)))
 
     _display_summary(results, report_gen, output_dir, report_format)
 
@@ -106,18 +102,15 @@ def redact(input_path, output_dir, strategy, report_format, recursive, exclude, 
             console.print(f"  [dim]Processing: {fp}[/dim]")
         try:
             redacted_path, report = process_file(fp, engine, strategy, output_dir)
-            results.append({
-                'file': str(fp),
-                'redacted_file': str(redacted_path) if redacted_path else None,
-                'matches': report.get('matches', []),
-                'status': 'success' if redacted_path else 'skipped',
-            })
+            results.append(_build_result(fp, redacted_path=redacted_path, report=report))
             if verbose and redacted_path:
                 console.print(f"  [green]  -> {redacted_path}[/green]")
+            elif report.get('error') and verbose:
+                console.print(f"  [red]Error: {report['error']}[/red]")
         except Exception as e:
             if verbose:
                 console.print(f"  [red]Error: {e}[/red]")
-            results.append({'file': str(fp), 'matches': [], 'status': 'error', 'error': str(e)})
+            results.append(_build_result(fp, error=str(e)))
 
     _display_summary(results, report_gen, output_dir, report_format)
 
@@ -143,6 +136,20 @@ def _collect_files(input_path: Path, recursive: bool, exclude: tuple) -> list:
                     files.append(item)
 
     return sorted(files)
+
+
+def _build_result(file_path: Path, redacted_path=None, report=None, error: str = None) -> dict:
+    report = report or {}
+    error = error or report.get('error')
+    result = {
+        'file': str(file_path),
+        'redacted_file': str(redacted_path) if redacted_path else report.get('redacted_file'),
+        'matches': report.get('matches', []),
+        'status': 'error' if error else 'success',
+    }
+    if error:
+        result['error'] = error
+    return result
 
 
 def _display_summary(results, report_gen, output_dir, report_format):
