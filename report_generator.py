@@ -2,7 +2,6 @@
 import json
 from datetime import datetime
 from pathlib import Path
-from typing import Any
 
 
 class ReportGenerator:
@@ -13,45 +12,32 @@ class ReportGenerator:
 
     def generate_report(self, results: list, output_dir: Path) -> Path:
         """Generate and save report to file."""
-        timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-
-        if self.format == 'json':
-            return self._generate_json_report(results, output_dir, timestamp)
-        else:
-            return self._generate_text_report(results, output_dir, timestamp)
-
-    def _generate_json_report(self, results: list, output_dir: Path, timestamp: str) -> Path:
-        """Generate JSON format report."""
+        now = datetime.now()
+        timestamp = now.strftime('%Y%m%d_%H%M%S')
         output_dir.mkdir(parents=True, exist_ok=True)
+        if self.format == 'json':
+            return self._generate_json_report(results, output_dir, timestamp, now)
+        return self._generate_text_report(results, output_dir, timestamp, now)
 
+    def _generate_json_report(self, results: list, output_dir: Path, timestamp: str, now: datetime) -> Path:
+        """Generate JSON format report."""
         stats = self._calculate_stats(results)
-
-        report_data = {
-            'timestamp': datetime.now().isoformat(),
-            'summary': stats,
-            'results': results
-        }
-
+        report_data = {'timestamp': now.isoformat(), 'summary': stats, 'results': results}
         report_path = output_dir / f'report_{timestamp}.json'
-
         with open(report_path, 'w', encoding='utf-8') as f:
             json.dump(report_data, f, indent=2, ensure_ascii=False, default=str)
-
         return report_path
 
-    def _generate_text_report(self, results: list, output_dir: Path, timestamp: str) -> Path:
+    def _generate_text_report(self, results: list, output_dir: Path, timestamp: str, now: datetime) -> Path:
         """Generate human-readable text report."""
-        output_dir.mkdir(parents=True, exist_ok=True)
-
-        report_path = output_dir / f'report_{timestamp}.txt'
-
         stats = self._calculate_stats(results)
+        report_path = output_dir / f'report_{timestamp}.txt'
 
         with open(report_path, 'w', encoding='utf-8') as f:
             f.write("=" * 60 + "\n")
             f.write("SENSITIVE DOCUMENT SCAN/REDACTION REPORT\n")
             f.write("=" * 60 + "\n")
-            f.write(f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n\n")
+            f.write(f"Generated: {now.strftime('%Y-%m-%d %H:%M:%S')}\n\n")
 
             f.write("SUMMARY\n")
             f.write("-" * 40 + "\n")
@@ -64,14 +50,14 @@ class ReportGenerator:
             if stats.get('by_type'):
                 f.write("FINDINGS BY TYPE\n")
                 f.write("-" * 40 + "\n")
-                for info_type, count in sorted(stats['by_type'].items(), key=lambda x: -x[1]):
+                for info_type, count in self._sorted_type_counts(stats['by_type']):
                     f.write(f"  {info_type}: {count}\n")
                 f.write("\n")
 
             if stats.get('by_file'):
                 f.write("FILES WITH MOST FINDINGS\n")
                 f.write("-" * 40 + "\n")
-                for file_info in sorted(stats['by_file'], key=lambda x: -x['count'])[:10]:
+                for file_info in self._sorted_file_counts(stats['by_file'])[:10]:
                     f.write(f"  {file_info['count']}: {file_info['file']}\n")
                 f.write("\n")
 
@@ -91,17 +77,7 @@ class ReportGenerator:
                 matches = result.get('matches', [])
                 if matches:
                     f.write(f"\n  Findings: {len(matches)}")
-
-                    for i, match in enumerate(matches[:20], 1):
-                        f.write(f"\n    [{i}] Type: {match.get('type', 'unknown')}")
-                        if 'line' in match:
-                            f.write(f" | Line: {match['line']}")
-                        if 'context' in match:
-                            context = match['context'][:50]
-                            f.write(f" | Context: {context}...")
-
-                    if len(matches) > 20:
-                        f.write(f"\n    ... and {len(matches) - 20} more")
+                    self._write_match_details(f, matches)
 
                 f.write("\n")
 
@@ -134,16 +110,34 @@ class ReportGenerator:
             if matches:
                 stats['files_with_matches'] += 1
                 stats['total_matches'] += len(matches)
-                stats['by_file'].append({
-                    'file': result['file'],
-                    'count': len(matches)
-                })
+                stats['by_file'].append({'file': result['file'], 'count': len(matches)})
 
             for match in matches:
                 match_type = match.get('type', 'unknown')
                 stats['by_type'][match_type] = stats['by_type'].get(match_type, 0) + 1
 
         return stats
+
+    @staticmethod
+    def _sorted_type_counts(by_type: dict):
+        return sorted(by_type.items(), key=lambda item: -item[1])
+
+    @staticmethod
+    def _sorted_file_counts(by_file: list):
+        return sorted(by_file, key=lambda item: -item['count'])
+
+    @staticmethod
+    def _write_match_details(handle, matches: list) -> None:
+        for index, match in enumerate(matches[:20], 1):
+            handle.write(f"\n    [{index}] Type: {match.get('type', 'unknown')}")
+            if 'line' in match:
+                handle.write(f" | Line: {match['line']}")
+            if 'context' in match:
+                context = match['context'][:50]
+                handle.write(f" | Context: {context}...")
+
+        if len(matches) > 20:
+            handle.write(f"\n    ... and {len(matches) - 20} more")
 
 
 def print_report_summary(report_path: Path):

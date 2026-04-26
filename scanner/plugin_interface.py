@@ -2,11 +2,10 @@
 
 import importlib
 import inspect
-import re
 import sys
+from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Dict, Optional, Union, Tuple
-from dataclasses import dataclass, field
+from typing import Dict, List, Optional
 
 from scanner.models import SensitiveMatch
 
@@ -69,41 +68,44 @@ class DetectorPlugin:
         """Default detect: iterate _patterns, optional _validate, build matches."""
         matches = []
         for entry in self._patterns:
-            # Unpack pattern entry
-            if isinstance(entry, tuple):
-                pat, extra = entry
-                if isinstance(extra, float):
-                    confidence, use_group = extra, False
-                elif isinstance(extra, bool):
-                    confidence, use_group = 1.0, extra
-                else:
-                    confidence, use_group = 1.0, False
-            else:
-                pat = entry
-                confidence, use_group = 1.0, False
+            pat, confidence, use_group = self._normalize_pattern_entry(entry)
 
             for m in pat.finditer(text):
-                if use_group and m.lastindex and m.group(1):
-                    value = m.group(1)
-                    s, e = m.start(1) + offset, m.end(1) + offset
-                else:
-                    value = m.group()
-                    s, e = m.start() + offset, m.end() + offset
+                value, start, end = self._extract_match_value(m, offset, use_group)
 
-                # Run _validate if defined
                 if hasattr(self, '_validate') and not self._validate(value):
                     continue
 
-                # Check exclude list
-                exclude = getattr(self, '_exclude', None)
-                if exclude and value.lower().strip('\'"') in exclude:
+                if self._is_excluded(value):
                     continue
 
                 matches.append(SensitiveMatch(
                     type=self.meta.type, value=value,
-                    start=s, end=e, confidence=confidence))
+                    start=start, end=end, confidence=confidence))
 
         return matches
+
+    @staticmethod
+    def _normalize_pattern_entry(entry):
+        if not isinstance(entry, tuple):
+            return entry, 1.0, False
+
+        pattern, extra = entry
+        if isinstance(extra, float):
+            return pattern, extra, False
+        if isinstance(extra, bool):
+            return pattern, 1.0, extra
+        return pattern, 1.0, False
+
+    @staticmethod
+    def _extract_match_value(match, offset: int, use_group: bool):
+        if use_group and match.lastindex and match.group(1):
+            return match.group(1), match.start(1) + offset, match.end(1) + offset
+        return match.group(), match.start() + offset, match.end() + offset
+
+    def _is_excluded(self, value: str) -> bool:
+        exclude = getattr(self, '_exclude', None)
+        return bool(exclude and value.lower().strip('\'"') in exclude)
 
     def enable(self):  self.meta.enabled = True
     def disable(self): self.meta.enabled = False
@@ -134,21 +136,18 @@ class PluginLoader:
 
     def load_plugin(self, module_name: str) -> Optional[DetectorPlugin]:
         try:
-            pdir = str(self.plugins_dir)
-            if pdir not in sys.path:
-                sys.path.insert(0, pdir)
+            self._ensure_plugins_dir_on_path()
             mod = importlib.import_module(module_name)
+            plugin_class = self._find_plugin_class(mod)
+            if plugin_class is None:
+                return None
 
-            for attr_name in dir(mod):
-                obj = getattr(mod, attr_name)
-                if (inspect.isclass(obj)
-                        and issubclass(obj, DetectorPlugin)
-                        and obj is not DetectorPlugin):
-                    instance = obj()
-                    if instance.meta.name and instance.meta.name != 'unknown':
-                        self._plugins[instance.meta.name] = instance
-                        return instance
-            return None
+            instance = plugin_class()
+            if not instance.meta.name or instance.meta.name == 'unknown':
+                return None
+
+            self._plugins[instance.meta.name] = instance
+            return instance
         except Exception as e:
             print(f"[plugin] Failed to load {module_name}: {e}")
             return None
@@ -178,3 +177,16 @@ class PluginLoader:
              "version": p.meta.version, "enabled": p.is_enabled}
             for p in self._plugins.values()
         ]
+
+    def _ensure_plugins_dir_on_path(self) -> None:
+        plugins_dir = str(self.plugins_dir)
+        if plugins_dir not in sys.path:
+            sys.path.insert(0, plugins_dir)
+
+    @staticmethod
+    def _find_plugin_class(module) -> Optional[type]:
+        for attr_name in dir(module):
+            obj = getattr(module, attr_name)
+            if inspect.isclass(obj) and issubclass(obj, DetectorPlugin) and obj is not DetectorPlugin:
+                return obj
+        return None
