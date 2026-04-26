@@ -72,42 +72,49 @@ python main.py redact tests/fixtures/test.txt -o tests/output -s mask -v
 ```
   Processing: tests/fixtures/test.txt
     -> tests/output/test_redacted.txt
-            Summary            
+            Summary
 ┏━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━┓
 ┃ Metric              ┃ Value ┃
 ┡━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━┩
 │ Files processed     │ 1     │
 │ Files with findings │ 1     │
-│ Total findings      │ 8     │
+│ Total findings      │ 10    │
 └─────────────────────┴───────┘
-       By Type        
-┏━━━━━━━━━━━━┳━━━━━━━┓
-┃ Type       ┃ Count ┃
-┡━━━━━━━━━━━━╇━━━━━━━┩
-│ other      │ 3     │
-│ ip_address │ 2     │
-│ phone      │ 1     │
-│ email      │ 1     │
-│ id_card    │ 1     │
-└────────────┴───────┘
+       By Type
+┏━━━━━━━━━━━━━━┳━━━━━━━┓
+┃ Type         ┃ Count ┃
+┡━━━━━━━━━━━━━━╇━━━━━━━┩
+│ phone        │ 1     │
+│ email        │ 1     │
+│ id_card      │ 1     │
+│ bank_card    │ 1     │
+│ ip_address   │ 1     │
+│ url          │ 1     │
+│ api_key      │ 2     │
+│ jwt          │ 1     │
+│ password     │ 1     │
+│ github_token │ ...   │
+└──────────────┴───────┘
 
 Report saved: tests/output/report_YYYYMMDD_HHMMSS.json
 ```
 
 ### 2.3 预期发现内容
 
-test.txt 包含以下敏感信息（约 8 项）：
+test.txt 包含以下敏感信息（约 10 项）：
 
-| 类型         | 原始值                 | 预期脱敏结果 (mask)       |
-|------------|---------------------|---------------------|
-| Phone      | 13812345678         | 138****5678         |
-| Email      | admin@example.com   | adm******.com       |
-| ID Card    | 110105198801010014  | 110***********0014  |
-| Bank Card  | 6222021234567890120 | 622***********0123  |
-| IP Address | 192.168.1.100       | 192.********.100    |
-| API Key    | sk-proj-...         | sk-*************... |
-| JWT Token  | eyJhbG...           | eyJ*************... |
-| Password   | MyS3cretP@ss!       | MyS******!          |
+| 类型          | 原始值                                                    | 预期脱敏结果 (mask)              |
+|-------------|--------------------------------------------------------|-----------------------------|
+| Phone       | 13812345678                                             | 138****5678                 |
+| Email       | admin@example.com                                       | adm******.com               |
+| ID Card     | 110105198801010014                                      | 110***********0014          |
+| Bank Card   | 6222021234567890120                                     | 622***********0120          |
+| IP Address  | 192.168.1.100                                           | 192.********.100            |
+| URL         | mysql://admin:password@192.168.1.100:3306/prod          | mysql*********************  |
+| API Key     | sk-proj-1234567890abcdef1234567890abcdef                 | sk-*************...         |
+| JWT Token   | eyJhbG...                                               | eyJ*************...         |
+| Password    | MyS3cretP@ss!                                           | MyS******!                  |
+| GitHub Token | ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij              | ghp*********************ij  |
 
 ### 2.4 输出文件验证
 
@@ -135,8 +142,8 @@ python main.py redact tests/fixtures/test.txt -o tests/output -s mask -v
 
 **预期结果：**
 
-- 发现数量：8 项
-- 类型分布：phone, email, id_card, ip_address, other (api_key, jwt, password)
+- 发现数量：约 10 项
+- 类型分布：phone, email, id_card, bank_card, ip_address, url, api_key, jwt, password, github_token
 - 验证：打开 `tests/output/test_redacted.txt`，确认敏感信息被正确替换
 
 ### 3.2 JSON 文件 (test.json)
@@ -147,8 +154,8 @@ python main.py redact tests/fixtures/test.json -o tests/output -s mask -v
 
 **预期结果：**
 
-- 发现数量：11-12 项
-- 类型：ip_address, email, phone, other (api_key, password)
+- 发现数量：约 11 项
+- 类型：ip_address, email, phone, password, url, api_key, github_token, sensitive_key
 - 验证：
   ```bash
   cat tests/output/test_redacted.json
@@ -163,8 +170,8 @@ python main.py redact tests/fixtures/test.yaml -o tests/output -s mask -v
 
 **预期结果：**
 
-- 发现数量：7-8 项
-- 类型：ip_address, email, phone, url, other (password, api_key)
+- 发现数量：约 8 项
+- 类型：ip_address, email, phone, url, password, sensitive_key, api_key
 - 验证：
   ```bash
   cat tests/output/test_redacted.yaml
@@ -179,8 +186,8 @@ python main.py redact tests/fixtures/test.env -o tests/output -s mask -v
 
 **预期结果：**
 
-- 发现数量：9-10 项
-- 类型：ip_address, email, phone, other (api_key, password)
+- 发现数量：约 10 项
+- 类型：ip_address, email, phone, password, url, api_key, github_token, sensitive_key
 - 验证：
   ```bash
   cat tests/output/test_redacted.env
@@ -195,8 +202,8 @@ python main.py redact tests/fixtures/test.py -o tests/output -s mask -v
 
 **预期结果：**
 
-- 发现数量：9-10 项
-- 类型：ip_address, email, phone, id_card, other (api_key, jwt, password)
+- 发现数量：约 11 项
+- 类型：ip_address, email, phone, id_card, password, url, api_key, jwt, github_token, sensitive_key
 - 验证：
   ```bash
   cat tests/output/test_redacted.py
@@ -215,7 +222,7 @@ python main.py redact tests/fixtures/test.docx -o tests/output -s mask -v
 
 **预期结果：**
 
-- 发现数量：与 test.txt 类似
+- 发现数量：与 test.txt 类似（约 10 项）
 - 验证：
   ```bash
   open tests/output/test_redacted.docx  # macOS
@@ -279,6 +286,7 @@ python main.py redact tests/fixtures/test.txt -o tests/output -s mask -v
 - `13812345678` → `138****5678`
 - `admin@example.com` → `adm******.com`
 - `sk-proj-1234567890abcdef` → `sk-*************...`
+- `MyS3cretP@ss!` → `MyS******!`
 
 ### 4.2 full 策略
 
@@ -331,7 +339,7 @@ python main.py redact tests/fixtures/ -o tests/output -r -s mask
 **预期结果：**
 
 - 处理文件数：8 个
-- 总发现数：50+ 项
+- 总发现数：60+ 项
 - 输出文件：8 个脱敏文件 + 1 个汇总报告
 
 ### 5.2 非递归扫描
@@ -363,25 +371,24 @@ engine = create_default_engine()
 plugins = engine.list_plugins()
 
 for p in plugins:
-    status = "✓" if p['enabled'] else "✗"
+    status = "Y" if p['enabled'] else "N"
     print(f"{status} {p['name']:15} | {p['type']:15} | {p['description']}")
 ```
 
-**预期输出：**
+**预期输出（8 个插件）：**
 
 ```
-✓ phone           | phone           | Phone numbers: Chinese mobile, landline, 400, international
-✓ email           | email           | Email addresses
-✓ id_card         | id_card         | Chinese ID card numbers
-✓ bank_card       | bank_card       | Bank card numbers
-✓ ip_address      | ip_address      | IP addresses (IPv4)
-✓ api_key         | api_key         | API keys and tokens
-✓ password        | password        | Password patterns
-✓ jwt             | jwt             | JWT tokens
-✓ url             | url             | URLs with credentials
-✓ sensitive_key   | sensitive_key   | Sensitive configuration keys
-✓ credit_card     | credit_card     | Credit card numbers
+Y phone           | phone           | Phone numbers: Chinese mobile, landline, 400, international
+Y id_card         | id_card         | Chinese 18-digit ID card with checksum validation
+Y bank_card       | bank_card       | Bank card numbers (16-19 digits) with Luhn validation
+Y api_key         | api_key         | API keys: GitHub, AWS, Stripe, Slack, SendGrid, generic
+Y password        | password        | Password patterns in text and config files
+Y jwt             | jwt             | JSON Web Tokens (eyJ...)
+Y url             | url             | URLs containing sensitive paths or query parameters
+Y sensitive_key   | sensitive_key   | Values under sensitive key names (password=, token=, secret=, etc.)
 ```
+
+**说明：** email、ip_address、credit_card 由 Presidio 内置引擎直接处理，不需要独立插件文件。
 
 ### 6.2 仅启用特定插件
 
@@ -457,9 +464,9 @@ plugins = engine.list_plugins()
 # 检查是否加载
 test_plugin = next((p for p in plugins if p['name'] == 'test_plugin'), None)
 if test_plugin:
-    print(f"✓ Plugin loaded: {test_plugin}")
+    print(f"Plugin loaded: {test_plugin}")
 else:
-    print("✗ Plugin not found")
+    print("Plugin not found")
 ```
 
 ### 7.3 验证插件检测
@@ -585,7 +592,7 @@ cat tests/output/report_*.json | python -m json.tool | head -50
 - `file`: 原始文件路径
 - `redacted_file`: 脱敏文件路径
 - `matches`: 匹配列表
-    - `type`: 敏感信息类型
+    - `type`: 敏感信息类型（如 phone, email, id_card, bank_card, ip_address, url, api_key, jwt, password, sensitive_key）
     - `value`: 原始值
     - `start`: 起始位置
     - `end`: 结束位置
@@ -677,15 +684,17 @@ pip install python-docx openpyxl python-pptx
 
 ## 附录：测试数据敏感信息类型总结
 
-| 类型          | 示例模式                   | 插件             |
-|-------------|------------------------|----------------|
-| Phone       | 13812345678            | phone.py       |
-| Email       | admin@example.com      | email.py       |
-| ID Card     | 110105198801010014     | id_card.py     |
-| Bank Card   | 6222021234567890120    | bank_card.py   |
-| IP Address  | 192.168.1.100          | ip_address.py  |
-| API Key     | sk-proj-...            | api_key.py     |
-| JWT         | eyJhbG...              | jwt.py         |
-| Password    | MyS3cretP@ss!          | password.py    |
-| URL         | mysql://user:pass@host | url.py         |
-| Credit Card | 4532...                | credit_card.py |
+| 类型          | 示例模式                                        | 来源                   |
+|-------------|---------------------------------------------|----------------------|
+| Phone       | 13812345678                                 | phone.py             |
+| Email       | admin@example.com                           | Presidio 内置         |
+| ID Card     | 110105198801010014                          | id_card.py           |
+| Bank Card   | 6222021234567890120                         | bank_card.py         |
+| IP Address  | 192.168.1.100                               | Presidio 内置         |
+| URL         | mysql://admin:password@192.168.1.100:3306/prod | url.py               |
+| API Key     | sk-proj-1234567890abcdef1234567890abcdef    | api_key.py           |
+| JWT         | eyJhbG...                                   | jwt.py               |
+| Password    | MyS3cretP@ss!                               | password.py          |
+| GitHub Token | ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij  | api_key.py           |
+| Sensitive Key | sensitive_key 类型检测（password=, token= 等） | sensitive_key.py     |
+| Credit Card | 4532...                                     | Presidio 内置         |
