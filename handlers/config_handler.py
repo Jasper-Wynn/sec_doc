@@ -1,11 +1,11 @@
 """Config file handlers for JSON, YAML, TOML, INI, ENV formats."""
 
 import json
-import re
 import os
-from typing import Any, List, Dict, Optional, Tuple
-from abc import ABC, abstractmethod
+import re
 from collections import OrderedDict
+from abc import ABC, abstractmethod
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from handlers.common import (
     best_structured_match_type,
@@ -62,6 +62,13 @@ class BaseConfigHandler(ABC):
             'matches': [match_to_dict(m) for m in matches],
             'redacted_file': str(output_path),
         }
+
+    def _scan_parsed_data(self, scanner_engine: ScannerEngine) -> List[SensitiveMatch]:
+        self.matches = []
+        if self.parsed_data is None:
+            return self.matches
+        _scan_nested_data(self.parsed_data, "", self.raw_content, scanner_engine, self.matches)
+        return self.matches
 
 
 def _scan_value(scanner_engine, value: str, raw_content: str, key_path: str, matches: list):
@@ -158,51 +165,38 @@ class JsonHandler(BaseConfigHandler):
             return False
 
     def scan(self, scanner_engine: ScannerEngine) -> List[SensitiveMatch]:
-        self.matches = []
-        if self.parsed_data is None:
-            return self.matches
-        _scan_nested_data(self.parsed_data, "", self.raw_content, scanner_engine, self.matches)
-        return self.matches
+        return self._scan_parsed_data(scanner_engine)
 
 
-class YamlHandler(BaseConfigHandler):
+class _StructuredDataHandler(BaseConfigHandler):
+    parser: Callable[[str], Any]
+
     def load(self, file_path: str) -> bool:
         self.file_path = file_path
         try:
-            import yaml
             with open(file_path, 'r', encoding='utf-8') as f:
                 self.raw_content = f.read()
-            self.parsed_data = yaml.safe_load(self.raw_content)
+            self.parsed_data = self.parser(self.raw_content)
             return True
         except Exception:
             return False
 
     def scan(self, scanner_engine: ScannerEngine) -> List[SensitiveMatch]:
-        self.matches = []
-        if self.parsed_data is None:
-            return self.matches
-        _scan_nested_data(self.parsed_data, "", self.raw_content, scanner_engine, self.matches)
-        return self.matches
+        return self._scan_parsed_data(scanner_engine)
 
 
-class TomlHandler(BaseConfigHandler):
-    def load(self, file_path: str) -> bool:
-        self.file_path = file_path
-        try:
-            import toml
-            with open(file_path, 'r', encoding='utf-8') as f:
-                self.raw_content = f.read()
-            self.parsed_data = toml.loads(self.raw_content)
-            return True
-        except Exception:
-            return False
+class YamlHandler(_StructuredDataHandler):
+    @staticmethod
+    def parser(content: str) -> Any:
+        import yaml
+        return yaml.safe_load(content)
 
-    def scan(self, scanner_engine: ScannerEngine) -> List[SensitiveMatch]:
-        self.matches = []
-        if self.parsed_data is None:
-            return self.matches
-        _scan_nested_data(self.parsed_data, "", self.raw_content, scanner_engine, self.matches)
-        return self.matches
+
+class TomlHandler(_StructuredDataHandler):
+    @staticmethod
+    def parser(content: str) -> Any:
+        import toml
+        return toml.loads(content)
 
 
 class IniHandler(BaseConfigHandler):

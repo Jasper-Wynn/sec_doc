@@ -102,6 +102,55 @@ class CodeHandler:
         walk(root)
         return results
 
+    def _scan_structured_line(self, line: str, line_start: int, scanner_engine: ScannerEngine) -> List[SensitiveMatch]:
+        structured = _extract_structured_assignment(line)
+        if not structured:
+            return []
+
+        key_name, value = structured
+        value_start = line.find(value)
+        if value_start < 0:
+            return []
+
+        matches, plugin_mode = scan_structured_value(scanner_engine, key_name, value)
+        if plugin_mode:
+            return [SensitiveMatch(
+                type=best_structured_match_type(matches),
+                value=value,
+                start=line_start + value_start,
+                end=line_start + value_start + len(value),
+                confidence=max((match.confidence for match in matches), default=1.0),
+                metadata={"structured_full_value": True, "key": key_name},
+            )]
+
+        line_matches = []
+        for match in matches:
+            local_start = value.find(match.value)
+            if local_start < 0:
+                continue
+            line_matches.append(SensitiveMatch(
+                type=match.type,
+                value=match.value,
+                start=line_start + value_start + local_start,
+                end=line_start + value_start + local_start + len(match.value),
+                confidence=match.confidence,
+                metadata=match.metadata,
+            ))
+        return line_matches
+
+    def _scan_line(self, line: str, line_start: int, scanner_engine: ScannerEngine) -> List[SensitiveMatch]:
+        if not re.search(r'[:=]', line):
+            return []
+
+        structured_matches = self._scan_structured_line(line, line_start, scanner_engine)
+        if structured_matches:
+            return structured_matches
+
+        matches = []
+        for plugin in scanner_engine.enabled_plugins:
+            matches.extend(plugin.detect(line, offset=line_start))
+        return matches
+
     def scan(self, scanner_engine: ScannerEngine) -> List[SensitiveMatch]:
         if not self._source and not self.load():
             return []
@@ -117,46 +166,14 @@ class CodeHandler:
                 offset += len(line) + 1
                 continue
 
-            if re.search(r'[:=]', line):
-                line_matches = []
-                structured = _extract_structured_assignment(line)
-                if structured:
-                    key_name, value = structured
-                    structured_matches, plugin_mode = scan_structured_value(scanner_engine, key_name, value)
-                    value_start = line.find(value)
-                    if value_start >= 0:
-                        if plugin_mode:
-                            line_matches.append(SensitiveMatch(
-                                type=best_structured_match_type(structured_matches),
-                                value=value,
-                                start=line_start + value_start,
-                                end=line_start + value_start + len(value),
-                                confidence=max((m.confidence for m in structured_matches), default=1.0),
-                                metadata={"structured_full_value": True, "key": key_name},
-                            ))
-                        else:
-                            for m in structured_matches:
-                                local_start = value.find(m.value)
-                                if local_start < 0:
-                                    continue
-                                line_matches.append(SensitiveMatch(
-                                    type=m.type,
-                                    value=m.value,
-                                    start=line_start + value_start + local_start,
-                                    end=line_start + value_start + local_start + len(m.value),
-                                    confidence=m.confidence,
-                                    metadata=m.metadata,
-                                ))
-                else:
-                    for plugin in scanner_engine.enabled_plugins:
-                        line_matches.extend(plugin.detect(line, offset=line_start))
-                if line_matches:
-                    handled_ranges.append((line_start, line_start + len(line)))
-                    for m in line_matches:
-                        key = (m.start, m.end, m.type)
-                        if key not in existing:
-                            matches.append(m)
-                            existing.add(key)
+            line_matches = self._scan_line(line, line_start, scanner_engine)
+            if line_matches:
+                handled_ranges.append((line_start, line_start + len(line)))
+                for m in line_matches:
+                    key = (m.start, m.end, m.type)
+                    if key not in existing:
+                        matches.append(m)
+                        existing.add(key)
 
             offset = line_start + len(line) + 1
 
