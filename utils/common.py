@@ -6,17 +6,6 @@ from typing import Any, List, Tuple
 from scanner.models import RedactionStrategy, SensitiveMatch
 
 
-STRUCTURED_MATCH_PRIORITY = {
-    'password': 1,
-    'api_key': 2,
-    'jwt': 3,
-    'id_card': 4,
-    'phone': 5,
-    'sensitive_key': 10,
-    'url': 20,
-}
-
-
 def build_output_path(file_path, output_dir) -> Path:
     path = Path(file_path)
     return Path(output_dir) / f"{path.stem}_redacted{path.suffix}"
@@ -71,8 +60,19 @@ def scan_structured_value(scanner_engine, key_name: str, value: str) -> Tuple[Li
 
 
 def best_structured_match_type(matches: List[SensitiveMatch]) -> str:
+    # Keep type selection local to this decision point so callers don't
+    # need to know about ranking details.
+    type_priority = {
+        'password': 1,
+        'api_key': 2,
+        'jwt': 3,
+        'id_card': 4,
+        'phone': 5,
+        'sensitive_key': 10,
+        'url': 20,
+    }
     best = min(
         matches,
-        key=lambda match: (STRUCTURED_MATCH_PRIORITY.get(match.type, 50), -match.confidence),
+        key=lambda match: (type_priority.get(match.type, 50), -match.confidence),
     )
     return best.type
