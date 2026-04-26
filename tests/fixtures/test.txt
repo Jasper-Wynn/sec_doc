@@ -1,0 +1,18 @@
+Sensitive Information Test Document
+=====================================
+
+Contact Information:
+- Phone: 13812345678
+- Email: admin@example.com
+- ID Card: 110105198801010014
+- Bank Card: 6222021234567890120
+
+Server Configuration:
+- IP Address: 192.168.1.100
+- Database URL: mysql://admin:password@192.168.1.100:3306/prod
+- API Key: sk-proj-1234567890abcdef1234567890abcdef
+
+Authentication:
+- JWT Token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c
+- Password: MyS3cretP@ss!
+- GitHub Token: ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij

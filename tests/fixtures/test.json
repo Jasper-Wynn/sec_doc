@@ -1,0 +1,18 @@
+{
+    "database": {
+        "host": "192.168.1.100",
+        "port": 3306,
+        "username": "admin",
+        "password": "MyS3cretP@ss!",
+        "connection_string": "mysql://admin:MyS3cretP@ss!@192.168.1.100:3306/prod"
+    },
+    "api": {
+        "github_token": "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij",
+        "aws_access_key": "AKIAIOSFODNN7EXAMPLE",
+        "api_key": "sk-proj-1234567890abcdef1234567890abcdef"
+    },
+    "contact": {
+        "email": "admin@example.com",
+        "phone": "13812345678"
+    }
+}

@@ -1,0 +1,96 @@
+{
+  "timestamp": "2026-04-26T11:56:39.440401",
+  "summary": {
+    "total_files": 1,
+    "files_with_matches": 1,
+    "total_matches": 8,
+    "errors": 0,
+    "successful_redactions": 0,
+    "by_type": {
+      "ip_address": 2,
+      "api_key": 2,
+      "email": 1,
+      "phone": 1,
+      "id_card": 1,
+      "jwt": 1
+    },
+    "by_file": [
+      {
+        "file": "tests/fixtures/test.py",
+        "count": 8
+      }
+    ]
+  },
+  "results": [
+    {
+      "file": "tests/fixtures/test.py",
+      "matches": [
+        {
+          "type": "ip_address",
+          "value": "192.168.1.100",
+          "start": 94,
+          "end": 107,
+          "confidence": 1.0,
+          "context": ""
+        },
+        {
+          "type": "ip_address",
+          "value": "192.168.1.100",
+          "start": 221,
+          "end": 234,
+          "confidence": 1.0,
+          "context": ""
+        },
+        {
+          "type": "api_key",
+          "value": "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij",
+          "start": 274,
+          "end": 314,
+          "confidence": 1.0,
+          "context": ""
+        },
+        {
+          "type": "api_key",
+          "value": "sk-proj-1234567890abcdef1234567890abcdef",
+          "start": 327,
+          "end": 367,
+          "confidence": 1.0,
+          "context": ""
+        },
+        {
+          "type": "email",
+          "value": "admin@example.com",
+          "start": 400,
+          "end": 417,
+          "confidence": 1.0,
+          "context": ""
+        },
+        {
+          "type": "phone",
+          "value": "13812345678",
+          "start": 434,
+          "end": 445,
+          "confidence": 1.0,
+          "context": ""
+        },
+        {
+          "type": "id_card",
+          "value": "110105198801010014",
+          "start": 459,
+          "end": 477,
+          "confidence": 1.0,
+          "context": ""
+        },
+        {
+          "type": "jwt",
+          "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c",
+          "start": 581,
+          "end": 736,
+          "confidence": 1.0,
+          "context": ""
+        }
+      ],
+      "status": "success"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+Sensitive Information Test Document
+=====================================
+
+Contact Information:
+- Phone: 138*****678
+- Email: adm**********.com
+- ID Card: 110***********0014
+- Bank Card: 622************0120
+
+Server Configuration:
+- IP Address: 192******.100
+- Database URL: mys***************************************prod
+- API Key: sk-*********************************cdef
+
+Authentication:
+- JWT Tok****************************************************************************************************xNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c
+- Pas****************@ss!
+- GitHub Tok****************************************ghij

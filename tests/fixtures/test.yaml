@@ -1,0 +1,18 @@
+server:
+  host: 192.168.1.200
+  port: 8080
+
+database:
+  host: 10.0.0.1
+  username: dbadmin
+  password: SuperSecret123!
+  url: postgresql://dbadmin:SuperSecret123!@10.0.0.1:5432/mydb
+
+auth:
+  jwt_secret: my_jwt_secret_key_12345
+  api_key: ak-1234567890abcdef
+
+contacts:
+  - name: Zhang San
+    email: zhangsan@example.com
+    phone: 13987654321
