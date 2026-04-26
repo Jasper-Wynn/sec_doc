@@ -3,6 +3,11 @@
 from pathlib import Path
 from typing import Optional, Tuple
 
+from handlers.code_handler import CodeHandler
+from handlers.config_handler import EnvHandler, IniHandler, JsonHandler, TomlHandler, YamlHandler
+from handlers.office_handler import DocxHandler, PptxHandler, XlsxHandler
+from handlers.plaintext_handler import PlainTextHandler
+
 FILE_TYPE_MAP = {
     '.docx': ('office', 'DocxHandler'),
     '.xlsx': ('office', 'XlsxHandler'),
@@ -28,41 +33,18 @@ FILE_TYPE_MAP = {
     '.csv': ('plain', 'PlainTextHandler'),
 }
 
-_handler_cache = {}
-
-
-def _get_handler_class(category: str, class_name: str):
-    cache_key = f"{category}.{class_name}"
-    if cache_key in _handler_cache:
-        return _handler_cache[cache_key]
-
-    try:
-        if category == 'office':
-            from handlers.office_handler import DocxHandler, XlsxHandler, PptxHandler
-            hmap = {'DocxHandler': DocxHandler, 'XlsxHandler': XlsxHandler, 'PptxHandler': PptxHandler}
-        elif category == 'code':
-            from handlers.code_handler import CodeHandler
-            hmap = {'CodeHandler': CodeHandler}
-        elif category == 'config':
-            from handlers.config_handler import JsonHandler, YamlHandler, TomlHandler, IniHandler, EnvHandler
-            hmap = {
-                'JsonHandler': JsonHandler, 'YamlHandler': YamlHandler,
-                'TomlHandler': TomlHandler, 'IniHandler': IniHandler,
-                'EnvHandler': EnvHandler,
-            }
-        elif category == 'plain':
-            from handlers.plaintext_handler import PlainTextHandler
-            hmap = {'PlainTextHandler': PlainTextHandler}
-        else:
-            return None
-
-        cls = hmap.get(class_name)
-        if cls:
-            _handler_cache[cache_key] = cls
-            return cls
-    except ImportError:
-        return None
-    return None
+HANDLER_CLASSES = {
+    'DocxHandler': DocxHandler,
+    'XlsxHandler': XlsxHandler,
+    'PptxHandler': PptxHandler,
+    'CodeHandler': CodeHandler,
+    'JsonHandler': JsonHandler,
+    'YamlHandler': YamlHandler,
+    'TomlHandler': TomlHandler,
+    'IniHandler': IniHandler,
+    'EnvHandler': EnvHandler,
+    'PlainTextHandler': PlainTextHandler,
+}
 
 
 def get_handler(file_path):
@@ -70,8 +52,8 @@ def get_handler(file_path):
     suffix = Path(file_path).suffix.lower()
     if suffix not in FILE_TYPE_MAP:
         return None
-    category, class_name = FILE_TYPE_MAP[suffix]
-    cls = _get_handler_class(category, class_name)
+    _, class_name = FILE_TYPE_MAP[suffix]
+    cls = HANDLER_CLASSES.get(class_name)
     if cls is None:
         return None
     try:
