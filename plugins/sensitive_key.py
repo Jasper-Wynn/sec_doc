@@ -5,7 +5,7 @@ from scanner.plugin_interface import DetectorPlugin, PluginMeta, rule
 
 @rule(
     name="sensitive_key",
-    type="other",
+    type="sensitive_key",
     description="Values under sensitive key names (password=, token=, secret=, etc.)",
     priority=8,
 )

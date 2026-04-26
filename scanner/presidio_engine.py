@@ -4,8 +4,8 @@ import hashlib
 from typing import List, Dict, Optional
 from pathlib import Path
 
-from presidio_analyzer import AnalyzerEngine, RecognizerRegistry, Pattern, PatternRecognizer
-from presidio_analyzer.recognizer_registry import RecognizerRegistry
+from presidio_analyzer import AnalyzerEngine, RecognizerRegistry
+from presidio_analyzer import EntityRecognizer, RecognizerResult
 from presidio_anonymizer import AnonymizerEngine
 from presidio_anonymizer.entities import OperatorConfig
 
@@ -13,49 +13,50 @@ from scanner.models import SensitiveMatch, RedactionStrategy, RedactionDetail
 from scanner.plugin_interface import PluginLoader, DetectorPlugin
 
 
-# ── Bridge: our plugin → Presidio custom recognizer ──────────────────
+# ── Bridge: our plugin → Presidio EntityRecognizer ────────────────────
 
-class PluginRecognizerBridge(PatternRecognizer):
-    """Wraps our DetectorPlugin into a Presidio-compatible Recognizer."""
+class PluginEntityRecognizer(EntityRecognizer):
+    """Wraps a DetectorPlugin as a Presidio EntityRecognizer.
+
+    Unlike PatternRecognizer, this calls plugin.detect() directly,
+    preserving capture groups and custom detect() overrides.
+    """
 
     def __init__(self, plugin: DetectorPlugin):
-        # Build Presidio patterns from plugin._patterns
-        presidio_patterns = []
-        for i, entry in enumerate(plugin._patterns):
-            if isinstance(entry, tuple):
-                pat_obj, extra = entry
-                if isinstance(extra, float):
-                    strength = extra
-                else:
-                    strength = 1.0
-            else:
-                pat_obj = entry
-                strength = 1.0
-
-            presidio_patterns.append(Pattern(
-                name=f"{plugin.meta.name}_pattern_{i}",
-                regex=pat_obj.pattern,
-                score=strength,
-            ))
-
+        self._plugin = plugin
         super().__init__(
-            supported_entity=plugin.meta.type,
+            supported_entities=[plugin.meta.type],
             name=plugin.meta.name,
-            patterns=presidio_patterns,
             supported_language="en",
         )
-        self._plugin = plugin
 
-    def validate_result(self, pattern_text):
-        """Hook our plugin's _validate into Presidio's pipeline."""
-        if hasattr(self._plugin, '_validate'):
-            return self._plugin._validate(pattern_text)
-        return True
+    def load(self) -> None:
+        pass
 
-    def invalidate_result(self, pattern_text):
-        if hasattr(self._plugin, '_validate'):
-            return not self._plugin._validate(pattern_text)
-        return False
+    def analyze(
+        self,
+        text: str,
+        entities: List[str],
+        nlp_artifacts,
+    ) -> List[RecognizerResult]:
+        if self._plugin.meta.type not in entities:
+            return []
+
+        matches = self._plugin.detect(text, offset=0)
+
+        results = []
+        for m in matches:
+            results.append(RecognizerResult(
+                entity_type=m.type,
+                start=m.start,
+                end=m.end,
+                score=m.confidence,
+                recognition_metadata={
+                    RecognizerResult.RECOGNIZER_NAME_KEY: self.name,
+                    RecognizerResult.RECOGNIZER_IDENTIFIER_KEY: self.id,
+                },
+            ))
+        return results
 
 
 # ── Main engine ────────────────────────────────────────────────────────
@@ -63,9 +64,16 @@ class PluginRecognizerBridge(PatternRecognizer):
 class PresidioScannerEngine:
     """Presidio analyzer + our plugins as custom recognizers + our file handlers."""
 
+    # Presidio built-in entity types we enable (URL excluded — too noisy)
+    BUILTIN_ENTITIES = [
+        "EMAIL_ADDRESS", "IP_ADDRESS",
+        "PERSON", "LOCATION", "CREDIT_CARD", "US_SSN",
+    ]
+
     def __init__(self, plugins_dir: Optional[str] = None):
         self._loader = PluginLoader(plugins_dir)
         self._plugins: Dict[str, DetectorPlugin] = {}
+        self._plugin_priorities: Dict[str, int] = {}
         self._analyzer: Optional[AnalyzerEngine] = None
         self._anonymizer = AnonymizerEngine()
 
@@ -77,15 +85,16 @@ class PresidioScannerEngine:
         registry = RecognizerRegistry()
         registry.load_predefined_recognizers(languages=["en"])
 
-        # Register each of our plugins as a Presidio recognizer
-        for plugin in self._plugins.values():
-            recognizer = PluginRecognizerBridge(plugin)
+        # Register each plugin as an EntityRecognizer
+        for name, plugin in self._plugins.items():
+            recognizer = PluginEntityRecognizer(plugin)
             registry.add_recognizer(recognizer)
+            self._plugin_priorities[plugin.meta.type] = plugin.meta.priority
 
         self._analyzer = AnalyzerEngine(registry=registry)
         return self
 
-    # ── plugin management (same interface as before) ─────────────
+    # ── plugin management ─────────────────────────────────────────
 
     def get_plugin(self, name: str) -> Optional[DetectorPlugin]:
         return self._plugins.get(name)
@@ -114,14 +123,9 @@ class PresidioScannerEngine:
         if not text:
             return []
 
-        # Determine which entity types to scan for
+        # Build entity list: enabled plugin types + Presidio built-in types
         enabled_types = [p.meta.type for p in self.enabled_plugins]
-        # Always include Presidio built-in types
-        all_entities = list(set(enabled_types + [
-            "PHONE_NUMBER", "EMAIL_ADDRESS", "IP_ADDRESS",
-            "PERSON", "LOCATION", "CREDIT_CARD", "US_SSN",
-            "URL", "DATE_TIME",
-        ]))
+        all_entities = list(set(enabled_types + self.BUILTIN_ENTITIES))
 
         results = self._analyzer.analyze(
             text=text,
@@ -131,18 +135,23 @@ class PresidioScannerEngine:
 
         matches = []
         for r in results:
-            # Filter by minimum confidence
             if r.score < 0.3:
                 continue
 
-            # Map Presidio entity types to our naming
             match_type = self._map_type(r.entity_type)
+
+            # Attach priority metadata for dedup
+            priority = self._plugin_priorities.get(match_type, 50)
+            metadata = {"source": "custom_plugin" if r.entity_type in enabled_types else "presidio_builtin",
+                        "priority": priority}
+
             matches.append(SensitiveMatch(
                 type=match_type,
                 value=text[r.start:r.end],
                 start=r.start + offset,
                 end=r.end + offset,
                 confidence=r.score,
+                metadata=metadata,
             ))
 
         return self._deduplicate(matches)
@@ -209,25 +218,42 @@ class PresidioScannerEngine:
             return f"[{match_type}_REDACTED]"
         return '*' * len(original)
 
-    # ── dedup ────────────────────────────────────────────────────
+    # ── dedup with priority awareness ─────────────────────────────
 
     def _deduplicate(self, matches: List[SensitiveMatch]) -> List[SensitiveMatch]:
         if not matches:
             return []
-        matches.sort(key=lambda m: (m.start, -m.confidence))
+        matches.sort(key=lambda m: (m.start, -m.confidence, m.metadata.get('priority', 50)))
         result = []
         for m in matches:
-            dup = False
+            handled = False
             for i, ex in enumerate(result):
-                if m.overlaps_with(ex):
-                    if m.confidence > ex.confidence:
-                        result[i] = m
-                    dup = True
-                    break
-            if not dup:
+                if not m.overlaps_with(ex):
+                    continue
+                # One match is strictly inside the other AND different type → keep both
+                # (e.g. IP inside URL, email inside connection string)
+                if m.type != ex.type:
+                    m_in_ex = m.start >= ex.start and m.end <= ex.end
+                    ex_in_m = ex.start >= m.start and ex.end <= m.end
+                    if m_in_ex or ex_in_m:
+                        continue  # skip, keep both
+                # Same type or similar span → dedup by priority/confidence
+                if self._should_replace(ex, m):
+                    result[i] = m
+                handled = True
+                break
+            if not handled:
                 result.append(m)
         result.sort(key=lambda m: m.start)
         return result
+
+    @staticmethod
+    def _should_replace(existing: SensitiveMatch, incoming: SensitiveMatch) -> bool:
+        if incoming.confidence > existing.confidence:
+            return True
+        if incoming.confidence == existing.confidence:
+            return incoming.metadata.get('priority', 50) < existing.metadata.get('priority', 50)
+        return False
 
 
 def create_default_engine(plugins_dir: Optional[str] = None) -> PresidioScannerEngine:

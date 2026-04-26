@@ -103,56 +103,82 @@ class CodeHandler:
         if root is None:
             return scanner_engine.scan_text(self._source)
 
-        # AST scan: string literals and comments
+        # Phase 1: AST scan — entities within string/comment nodes
         matches = []
-        ast_spans = set()
         for node, kind in self._find_strings_and_comments(root):
             text = self._source[node.start_byte:node.end_byte]
             node_matches = scanner_engine.scan_text(text, offset=node.start_byte)
             matches.extend(node_matches)
-            ast_spans.add((node.start_byte, node.end_byte))
 
-        # Full line scan: catch key=value patterns (e.g. DB_PASSWORD = "...")
-        # that AST-only scan misses since it loses variable name context
-        for line_no, line in enumerate(self._source.splitlines()):
-            line_start = self._source.find(line)
+        # Phase 2: Full-line scan via direct plugin calls — for context-dependent
+        # patterns (password=..., DB_PASSWORD = "...") that need the full line
+        existing = {(m.start, m.end, m.type) for m in matches}
+        offset = 0
+        for line in self._source.splitlines():
+            line_start = self._source.find(line, offset)
             if line_start < 0:
+                offset += len(line) + 1
                 continue
-            line_matches = scanner_engine.scan_text(line, offset=line_start)
-            for m in line_matches:
-                # Only add matches not already covered by AST scan
-                if not any(s <= m.start and m.end <= e for s, e in ast_spans):
-                    matches.append(m)
+            for plugin in scanner_engine.enabled_plugins:
+                for m in plugin.detect(line, offset=line_start):
+                    if (m.start, m.end, m.type) not in existing:
+                        matches.append(m)
+                        existing.add((m.start, m.end, m.type))
+            offset = line_start + len(line) + 1
 
-        return matches
+        # Dedup same-span different-type: prefer specific type over sensitive_key
+        type_priority = {'password': 1, 'api_key': 2, 'jwt': 3, 'sensitive_key': 99}
+        span_map = {}  # (start, end) -> best match
+        for m in matches:
+            span = (m.start, m.end)
+            if span not in span_map:
+                span_map[span] = m
+            elif type_priority.get(m.type, 50) < type_priority.get(span_map[span].type, 50):
+                span_map[span] = m
 
-    def redact(self, scanner_engine: ScannerEngine, strategy: RedactionStrategy = RedactionStrategy.MASK) -> str:
+        return sorted(span_map.values(), key=lambda m: m.start)
+
+    def redact(self, scanner_engine: ScannerEngine, strategy: RedactionStrategy = RedactionStrategy.MASK,
+               matches: List[SensitiveMatch] = None) -> str:
         if not self._source and not self.load():
             return ""
 
-        root = self._parse()
-        if root is None:
-            redacted, _ = scanner_engine.redact_text(self._source, strategy=strategy)
-            return redacted
+        if matches is None:
+            matches = self.scan(scanner_engine)
 
-        # Collect all replacements as (start_byte, end_byte, replacement)
-        replacements = []
-        for node, kind in self._find_strings_and_comments(root):
-            text = self._source[node.start_byte:node.end_byte]
-            node_matches = scanner_engine.scan_text(text)
-            if not node_matches:
-                continue
+        if not matches:
+            return self._source
 
-            # Redact within this node
-            redacted_text, _ = scanner_engine.redact_text(text, matches=node_matches, strategy=strategy)
-            replacements.append((node.start_byte, node.end_byte, redacted_text))
-
-        # Apply replacements from end to start to preserve offsets
+        # Apply all match replacements from end to start
         result = self._source
-        for start, end, repl in sorted(replacements, key=lambda x: x[0], reverse=True):
-            result = result[:start] + repl + result[end:]
+        for m in sorted(matches, key=lambda m: m.start, reverse=True):
+            original = result[m.start:m.end]
+            repl = self._apply_strategy(original, m.value, strategy, m.type)
+            result = result[:m.start] + repl + result[m.end:]
 
         return result
+
+    @staticmethod
+    def _apply_strategy(original: str, value: str, strategy: RedactionStrategy,
+                        match_type: str) -> str:
+        import hashlib
+        if strategy == RedactionStrategy.FULL:
+            return '*' * len(original)
+        elif strategy == RedactionStrategy.MASK:
+            if len(original) <= 4:
+                return '*' * len(original)
+            s = min(3, len(original) // 3)
+            e = min(4, len(original) // 3)
+            return original[:s] + '*' * (len(original) - s - e) + original[-e:]
+        elif strategy == RedactionStrategy.PARTIAL:
+            if len(original) <= 4:
+                return '*' * len(original)
+            return original[:2] + '*' * (len(original) - 4) + original[-2:]
+        elif strategy == RedactionStrategy.HASH:
+            return hashlib.sha256(value.encode()).hexdigest()[:16]
+        elif strategy == RedactionStrategy.REPLACE:
+            return f"[{match_type}_REDACTED]"
+        return '*' * len(original)
 
     def save(self, output_path: str, content: Optional[str] = None) -> bool:
         try:
@@ -174,7 +200,7 @@ class CodeHandler:
 
         matches = self.scan(scanner_engine)
         strat = RedactionStrategy(strategy) if isinstance(strategy, str) else strategy
-        redacted = self.redact(scanner_engine, strategy=strat)
+        redacted = self.redact(scanner_engine, strategy=strat, matches=matches)
 
         output_path = Path(output_dir) / f"{self.file_path.stem}_redacted{self.file_path.suffix}"
         self.save(str(output_path), redacted)

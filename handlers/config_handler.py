@@ -10,25 +10,6 @@ from collections import OrderedDict
 from scanner.engine import ScannerEngine
 from scanner.models import SensitiveMatch, RedactionStrategy
 
-SENSITIVE_KEY_PATTERNS = [
-    'password', 'passwd', 'pwd', 'secret', 'token', 'api_key', 'apikey',
-    'private_key', 'privatekey', 'credential', 'auth', 'access_key',
-    'secret_key', 'session_key', 'encryption_key', 'database_url',
-    'db_password', 'redis_url', 'mongo_url', 'connection_string',
-    'jwt_secret', 'signing_key', 'api_secret', 'access_token',
-    'refresh_token', 'auth_token', 'bearer_token', 'client_secret',
-    'client_id', 'oauth_token', 'webhook_secret', 'endpoint_secret',
-    'webhook_url', 's3_access_key', 's3_secret_key', 'aws_key',
-    'aws_secret', 'ssh_key', 'passphrase', 'license_key',
-]
-
-
-def is_sensitive_key(key: str) -> bool:
-    if not key:
-        return False
-    kl = key.lower().strip()
-    return any(p in kl for p in SENSITIVE_KEY_PATTERNS)
-
 
 class BaseConfigHandler(ABC):
     def __init__(self):
@@ -75,24 +56,15 @@ class BaseConfigHandler(ABC):
 
 def _scan_value(scanner_engine, value: str, raw_content: str, key_path: str, matches: list):
     """Scan a string value and add matches with positions in raw content."""
-    if is_sensitive_key(key_path.split('.')[-1].split('[')[0]):
-        pos = raw_content.find(value)
+    found = scanner_engine.scan_text(value)
+    for m in found:
+        pos = raw_content.find(m.value)
         if pos >= 0:
             matches.append(SensitiveMatch(
-                type="other", value=value,
-                start=pos, end=pos + len(value),
-                confidence=0.9, metadata={"key": key_path, "reason": "sensitive_key"}
+                type=m.type, value=m.value,
+                start=pos, end=pos + len(m.value),
+                confidence=m.confidence, metadata={"key": key_path}
             ))
-    else:
-        found = scanner_engine.scan_text(value)
-        for m in found:
-            pos = raw_content.find(m.value)
-            if pos >= 0:
-                matches.append(SensitiveMatch(
-                    type=m.type, value=m.value,
-                    start=pos, end=pos + len(m.value),
-                    confidence=m.confidence, metadata={"key": key_path}
-                ))
 
 
 class JsonHandler(BaseConfigHandler):
