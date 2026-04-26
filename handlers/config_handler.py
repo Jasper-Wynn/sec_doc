@@ -7,7 +7,9 @@ from collections import OrderedDict
 from abc import ABC, abstractmethod
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from handlers.common import (
+from scanner.engine import ScannerEngine
+from scanner.models import SensitiveMatch, RedactionStrategy
+from utils.common import (
     best_structured_match_type,
     build_output_path,
     coerce_strategy,
@@ -15,8 +17,6 @@ from handlers.common import (
     match_to_dict,
     scan_structured_value,
 )
-from scanner.engine import ScannerEngine
-from scanner.models import SensitiveMatch, RedactionStrategy
 
 
 class BaseConfigHandler(ABC):

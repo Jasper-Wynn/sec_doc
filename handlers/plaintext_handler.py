@@ -3,9 +3,9 @@
 from pathlib import Path
 from typing import List, Tuple, Optional
 
-from handlers.common import build_output_path, coerce_strategy, match_to_dict
 from scanner.engine import ScannerEngine
 from scanner.models import SensitiveMatch, RedactionStrategy
+from utils.common import build_output_path, coerce_strategy, match_to_dict
 
 
 class PlainTextHandler:

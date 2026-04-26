@@ -21,7 +21,7 @@ Deliver a cleaned-up, easier-to-debug codebase for `sec_doc` without weakening c
 
 ### 2. Handler layer cleanup
 
-- Keep shared utilities in `handlers/common.py`.
+- Keep shared utilities in `utils/`.
 - Remove duplicated scan/redact/process patterns across handlers.
 - Keep structured key-value scanning behavior consistent between config and code handlers.
 - Simplify office handlers without changing output behavior.

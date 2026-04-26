@@ -9,9 +9,9 @@ from presidio_analyzer import AnalyzerEngine, RecognizerRegistry
 from presidio_analyzer import EntityRecognizer, RecognizerResult
 from presidio_anonymizer import AnonymizerEngine
 
-from redaction_utils import apply_redaction
 from scanner.models import SensitiveMatch, RedactionStrategy, RedactionDetail
 from scanner.plugin_interface import PluginLoader, DetectorPlugin
+from utils.redaction import apply_redaction
 
 
 # ── Bridge: our plugin → Presidio EntityRecognizer ────────────────────

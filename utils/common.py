@@ -1,4 +1,4 @@
-"""Shared helpers for handler implementations."""
+"""Shared helpers for handlers and other modules."""
 
 from pathlib import Path
 from typing import Any, List, Tuple

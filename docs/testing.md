@@ -26,7 +26,7 @@ cd /Users/cjw/code/my-git/new/sec_doc
 ### 2.1 直接跑全量样例
 
 ```bash
-./run_fixture_redact.sh
+python scripts/run_fixture_redact.py
 ```
 
 脚本会：
@@ -200,7 +200,7 @@ D3 -> 320***********2345
 
 优先检查：
 
-- `handlers/common.py`
+- `utils/common.py`
 - `handlers/config_handler.py`
 - `handlers/code_handler.py`
 - `scanner/presidio_engine.py`
@@ -209,7 +209,7 @@ D3 -> 320***********2345
 
 优先检查：
 
-- `redaction_utils.py`
+- `utils/redaction.py`
 - `structured_full_value` metadata 是否还在
 
 ### Excel 身份证漏报时

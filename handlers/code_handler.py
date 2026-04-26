@@ -7,16 +7,16 @@ import re
 
 from tree_sitter import Language, Parser
 
-from handlers.common import (
+from scanner.engine import ScannerEngine
+from scanner.models import SensitiveMatch, RedactionStrategy
+from utils.common import (
     best_structured_match_type,
     build_output_path,
     coerce_strategy,
     match_to_dict,
     scan_structured_value,
 )
-from redaction_utils import apply_redaction
-from scanner.engine import ScannerEngine
-from scanner.models import SensitiveMatch, RedactionStrategy
+from utils.redaction import apply_redaction
 
 
 LANGUAGE_MODULES = {

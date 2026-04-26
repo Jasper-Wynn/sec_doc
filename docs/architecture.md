@@ -64,7 +64,7 @@ flowchart TD
 - [handlers/code_handler.py](/Users/cjw/code/my-git/new/sec_doc/handlers/code_handler.py:1)
 - [handlers/office_handler.py](/Users/cjw/code/my-git/new/sec_doc/handlers/office_handler.py:1)
 
-共享辅助逻辑在 [handlers/common.py](/Users/cjw/code/my-git/new/sec_doc/handlers/common.py:1)。
+共享辅助逻辑在 [utils/common.py](/Users/cjw/code/my-git/new/sec_doc/utils/common.py:1)。
 
 ### 2.4 引擎层
 
@@ -129,7 +129,7 @@ flowchart TD
 
 这套逻辑在：
 
-- [handlers/common.py](/Users/cjw/code/my-git/new/sec_doc/handlers/common.py:1)
+- [utils/common.py](/Users/cjw/code/my-git/new/sec_doc/utils/common.py:1)
 - [handlers/config_handler.py](/Users/cjw/code/my-git/new/sec_doc/handlers/config_handler.py:1)
 - [handlers/code_handler.py](/Users/cjw/code/my-git/new/sec_doc/handlers/code_handler.py:1)
 
@@ -146,7 +146,7 @@ flowchart TD
 
 ## 4. 当前脱敏策略
 
-统一字符串脱敏逻辑在 [redaction_utils.py](/Users/cjw/code/my-git/new/sec_doc/redaction_utils.py:1)。
+统一字符串脱敏逻辑在 [utils/redaction.py](/Users/cjw/code/my-git/new/sec_doc/utils/redaction.py:1)。
 
 支持策略：
 
@@ -239,7 +239,7 @@ flowchart TD
 - [main.py](/Users/cjw/code/my-git/new/sec_doc/main.py:1)
 - [cli.py](/Users/cjw/code/my-git/new/sec_doc/cli.py:1)
 - [file_dispatcher.py](/Users/cjw/code/my-git/new/sec_doc/file_dispatcher.py:1)
-- [handlers/common.py](/Users/cjw/code/my-git/new/sec_doc/handlers/common.py:1)
+- [utils/common.py](/Users/cjw/code/my-git/new/sec_doc/utils/common.py:1)
 - [handlers/config_handler.py](/Users/cjw/code/my-git/new/sec_doc/handlers/config_handler.py:1)
 - [handlers/code_handler.py](/Users/cjw/code/my-git/new/sec_doc/handlers/code_handler.py:1)
 - [handlers/office_handler.py](/Users/cjw/code/my-git/new/sec_doc/handlers/office_handler.py:1)
@@ -247,4 +247,4 @@ flowchart TD
 - [scanner/plugin_interface.py](/Users/cjw/code/my-git/new/sec_doc/scanner/plugin_interface.py:1)
 - [plugins/id_card.py](/Users/cjw/code/my-git/new/sec_doc/plugins/id_card.py:1)
 - [plugins/sensitive_key.py](/Users/cjw/code/my-git/new/sec_doc/plugins/sensitive_key.py:1)
-- [redaction_utils.py](/Users/cjw/code/my-git/new/sec_doc/redaction_utils.py:1)
+- [utils/redaction.py](/Users/cjw/code/my-git/new/sec_doc/utils/redaction.py:1)

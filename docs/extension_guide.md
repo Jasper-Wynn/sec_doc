@@ -93,7 +93,7 @@ def _validate(self, value: str) -> bool:
 
 实现位置：
 
-- [handlers/common.py](/Users/cjw/code/my-git/new/sec_doc/handlers/common.py:1)
+- [utils/common.py](/Users/cjw/code/my-git/new/sec_doc/utils/common.py:1)
 - [handlers/config_handler.py](/Users/cjw/code/my-git/new/sec_doc/handlers/config_handler.py:1)
 - [handlers/code_handler.py](/Users/cjw/code/my-git/new/sec_doc/handlers/code_handler.py:1)
 
@@ -175,12 +175,12 @@ HANDLER_CLASSES["XmlHandler"] = XmlHandler
 
 统一脱敏实现现在在：
 
-- [redaction_utils.py](/Users/cjw/code/my-git/new/sec_doc/redaction_utils.py:1)
+- [utils/redaction.py](/Users/cjw/code/my-git/new/sec_doc/utils/redaction.py:1)
 
 如果要新增策略：
 
 1. 在 [scanner/models.py](/Users/cjw/code/my-git/new/sec_doc/scanner/models.py:1) 的 `RedactionStrategy` 增加枚举
-2. 在 `redaction_utils.apply_redaction()` 增加对应分支
+2. 在 `utils/redaction.py` 的 `apply_redaction()` 增加对应分支
 3. 如有必要，同步 CLI 可选项
 
 当前 `structured_full_value=True` 会触发整段值全遮挡，这是结构化字段的特殊规则，不建议随意去掉。
@@ -255,7 +255,7 @@ HANDLER_CLASSES["XmlHandler"] = XmlHandler
 ### 8.2 跑全量 fixtures
 
 ```bash
-./run_fixture_redact.sh
+python scripts/run_fixture_redact.py
 ```
 
 ### 8.3 直接用 CLI 指定输出目录

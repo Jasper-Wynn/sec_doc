@@ -3,9 +3,9 @@
 from pathlib import Path
 from typing import Iterable, List, Optional, Tuple
 
-from handlers.common import build_output_path, coerce_strategy, match_to_dict
-from redaction_utils import apply_redaction
 from scanner.models import SensitiveMatch, RedactionStrategy
+from utils.common import build_output_path, coerce_strategy, match_to_dict
+from utils.redaction import apply_redaction
 
 
 def _mask_value(value: str, strategy: RedactionStrategy, match_type: str = "other") -> str:
