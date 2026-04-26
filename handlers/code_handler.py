@@ -196,17 +196,28 @@ class CodeHandler:
                     matches.append(m)
                     existing.add(key)
 
-        # Dedup same-span different-type: prefer specific type over sensitive_key
-        type_priority = {'password': 1, 'api_key': 2, 'jwt': 3, 'sensitive_key': 99}
-        span_map = {}  # (start, end) -> best match
+        span_map = {}
         for m in matches:
             span = (m.start, m.end)
             if span not in span_map:
                 span_map[span] = m
-            elif type_priority.get(m.type, 50) < type_priority.get(span_map[span].type, 50):
+            elif self._prefer_match(m, span_map[span]):
                 span_map[span] = m
 
         return sorted(span_map.values(), key=lambda m: m.start)
+
+    @classmethod
+    def _prefer_match(cls, candidate: SensitiveMatch, current: SensitiveMatch) -> bool:
+        return cls._match_type_rank(candidate.type) < cls._match_type_rank(current.type)
+
+    @staticmethod
+    def _match_type_rank(match_type: str) -> int:
+        return {
+            'password': 1,
+            'api_key': 2,
+            'jwt': 3,
+            'sensitive_key': 99,
+        }.get(match_type, 50)
 
     def redact(self, scanner_engine: ScannerEngine, strategy: RedactionStrategy = RedactionStrategy.MASK,
                matches: List[SensitiveMatch] = None) -> str:
