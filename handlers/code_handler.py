@@ -19,18 +19,6 @@ from utils.common import (
 from utils.redaction import apply_redaction
 
 
-LANGUAGE_MODULES = {
-    'python': 'tree_sitter_python',
-    'javascript': 'tree_sitter_javascript',
-    'java': 'tree_sitter_java',
-    'go': 'tree_sitter_go',
-    'rust': 'tree_sitter_rust',
-    'c': 'tree_sitter_c',
-    'cpp': 'tree_sitter_cpp',
-    'bash': 'tree_sitter_bash',
-}
-
-
 class CodeHandler:
     """Handler for code files using tree-sitter AST parsing."""
 
@@ -57,7 +45,7 @@ class CodeHandler:
         return self.SUPPORTED_EXTENSIONS.get(self.file_path.suffix.lower())
 
     def _get_language(self) -> Optional[Language]:
-        module_name = LANGUAGE_MODULES.get(self.language_name)
+        module_name = self._language_modules().get(self.language_name)
         if not module_name:
             return None
         try:
@@ -65,6 +53,19 @@ class CodeHandler:
             return Language(mod.language())
         except (ImportError, AttributeError):
             return None
+
+    @staticmethod
+    def _language_modules() -> dict[str, str]:
+        return {
+            'python': 'tree_sitter_python',
+            'javascript': 'tree_sitter_javascript',
+            'java': 'tree_sitter_java',
+            'go': 'tree_sitter_go',
+            'rust': 'tree_sitter_rust',
+            'c': 'tree_sitter_c',
+            'cpp': 'tree_sitter_cpp',
+            'bash': 'tree_sitter_bash',
+        }
 
     def load(self) -> bool:
         try:

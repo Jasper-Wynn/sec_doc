@@ -7,16 +7,23 @@ import click
 from rich.console import Console
 from rich.table import Table
 
-from file_dispatcher import FILE_TYPE_MAP, process_file
+from file_dispatcher import get_supported_extensions, process_file
 from report_generator import ReportGenerator
 from scanner.engine import create_default_engine
 
 console = Console()
 
-REDACTION_STRATEGIES = ['mask', 'full', 'partial', 'hash']
-REPORT_FORMATS = ['json', 'text']
 
-DEFAULT_EXCLUDE = ['.git', '__pycache__', 'node_modules', '.venv', 'venv']
+def _redaction_strategies() -> list[str]:
+    return ['mask', 'full', 'partial', 'hash']
+
+
+def _report_formats() -> list[str]:
+    return ['json', 'text']
+
+
+def _default_exclude() -> list[str]:
+    return ['.git', '__pycache__', 'node_modules', '.venv', 'venv']
 
 
 @click.group()
@@ -29,9 +36,9 @@ def cli():
 @cli.command()
 @click.argument('input_path', type=click.Path(exists=True))
 @click.option('--output-dir', '-o', type=click.Path(), default=None, help='Output directory for reports')
-@click.option('--report-format', type=click.Choice(REPORT_FORMATS), default='json', help='Report format')
+@click.option('--report-format', type=click.Choice(_report_formats()), default='json', help='Report format')
 @click.option('--recursive', '-r', is_flag=True, help='Recursively scan directories')
-@click.option('--exclude', multiple=True, default=DEFAULT_EXCLUDE, help='Patterns to exclude')
+@click.option('--exclude', multiple=True, default=_default_exclude(), help='Patterns to exclude')
 @click.option('--verbose', '-v', is_flag=True, help='Verbose output')
 def scan(input_path, output_dir, report_format, recursive, exclude, verbose):
     """Scan documents and report sensitive information (dry run)."""
@@ -52,10 +59,10 @@ def scan(input_path, output_dir, report_format, recursive, exclude, verbose):
 @cli.command()
 @click.argument('input_path', type=click.Path(exists=True))
 @click.option('--output-dir', '-o', type=click.Path(), default=None, help='Output directory')
-@click.option('--strategy', '-s', type=click.Choice(REDACTION_STRATEGIES), default='mask', help='Redaction strategy')
-@click.option('--report-format', type=click.Choice(REPORT_FORMATS), default='json', help='Report format')
+@click.option('--strategy', '-s', type=click.Choice(_redaction_strategies()), default='mask', help='Redaction strategy')
+@click.option('--report-format', type=click.Choice(_report_formats()), default='json', help='Report format')
 @click.option('--recursive', '-r', is_flag=True, help='Recursively scan directories')
-@click.option('--exclude', multiple=True, default=DEFAULT_EXCLUDE, help='Patterns to exclude')
+@click.option('--exclude', multiple=True, default=_default_exclude(), help='Patterns to exclude')
 @click.option('--verbose', '-v', is_flag=True, help='Verbose output')
 def redact(input_path, output_dir, strategy, report_format, recursive, exclude, verbose):
     """Scan and redact sensitive information from documents."""
@@ -83,6 +90,7 @@ def redact(input_path, output_dir, strategy, report_format, recursive, exclude, 
 def _collect_files(input_path: Path, recursive: bool, exclude: tuple) -> list:
     files = []
     excl = set(exclude)
+    supported_extensions = set(get_supported_extensions())
 
     if input_path.is_file():
         return [input_path]
@@ -92,11 +100,11 @@ def _collect_files(input_path: Path, recursive: bool, exclude: tuple) -> list:
             dirs[:] = [d for d in dirs if not any(p in d for p in excl)]
             for fn in filenames:
                 fp = Path(root) / fn
-                if fp.suffix.lower() in FILE_TYPE_MAP and not any(p in str(fp) for p in excl):
+                if fp.suffix.lower() in supported_extensions and not any(p in str(fp) for p in excl):
                     files.append(fp)
     else:
         for item in input_path.iterdir():
-            if item.is_file() and item.suffix.lower() in FILE_TYPE_MAP:
+            if item.is_file() and item.suffix.lower() in supported_extensions:
                 if not any(p in str(item) for p in excl):
                     files.append(item)
 

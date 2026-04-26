@@ -8,58 +8,65 @@ from handlers.config_handler import EnvHandler, IniHandler, JsonHandler, TomlHan
 from handlers.office_handler import DocxHandler, PptxHandler, XlsxHandler
 from handlers.plaintext_handler import PlainTextHandler
 
-FILE_TYPE_MAP = {
-    '.docx': ('office', 'DocxHandler'),
-    '.xlsx': ('office', 'XlsxHandler'),
-    '.pptx': ('office', 'PptxHandler'),
-    '.py': ('code', 'CodeHandler'),
-    '.js': ('code', 'CodeHandler'), '.jsx': ('code', 'CodeHandler'),
-    '.ts': ('code', 'CodeHandler'), '.tsx': ('code', 'CodeHandler'),
-    '.java': ('code', 'CodeHandler'),
-    '.go': ('code', 'CodeHandler'),
-    '.rs': ('code', 'CodeHandler'),
-    '.c': ('code', 'CodeHandler'), '.cpp': ('code', 'CodeHandler'),
-    '.cc': ('code', 'CodeHandler'), '.cxx': ('code', 'CodeHandler'),
-    '.h': ('code', 'CodeHandler'), '.hpp': ('code', 'CodeHandler'),
-    '.sh': ('code', 'CodeHandler'), '.bash': ('code', 'CodeHandler'),
-    '.json': ('config', 'JsonHandler'),
-    '.yaml': ('config', 'YamlHandler'), '.yml': ('config', 'YamlHandler'),
-    '.toml': ('config', 'TomlHandler'),
-    '.ini': ('config', 'IniHandler'), '.cfg': ('config', 'IniHandler'),
-    '.env': ('config', 'EnvHandler'),
-    '.txt': ('plain', 'PlainTextHandler'),
-    '.md': ('plain', 'PlainTextHandler'),
-    '.log': ('plain', 'PlainTextHandler'),
-    '.csv': ('plain', 'PlainTextHandler'),
-}
 
-HANDLER_CLASSES = {
-    'DocxHandler': DocxHandler,
-    'XlsxHandler': XlsxHandler,
-    'PptxHandler': PptxHandler,
-    'CodeHandler': CodeHandler,
-    'JsonHandler': JsonHandler,
-    'YamlHandler': YamlHandler,
-    'TomlHandler': TomlHandler,
-    'IniHandler': IniHandler,
-    'EnvHandler': EnvHandler,
-    'PlainTextHandler': PlainTextHandler,
-}
+class HandlerRegistry:
+    """Single place to register supported file extensions and their handlers."""
+
+    def __init__(self) -> None:
+        self._handlers = self._build_handlers()
+
+    @staticmethod
+    def _build_handlers() -> dict[str, type]:
+        handlers: dict[str, type] = {}
+        handlers.update(HandlerRegistry._map_extensions(DocxHandler, ".docx"))
+        handlers.update(HandlerRegistry._map_extensions(XlsxHandler, ".xlsx"))
+        handlers.update(HandlerRegistry._map_extensions(PptxHandler, ".pptx"))
+        handlers.update(HandlerRegistry._map_extensions(
+            CodeHandler,
+            ".py", ".js", ".jsx", ".ts", ".tsx", ".java", ".go", ".rs",
+            ".c", ".cpp", ".cc", ".cxx", ".h", ".hpp", ".sh", ".bash",
+        ))
+        handlers.update(HandlerRegistry._map_extensions(JsonHandler, ".json"))
+        handlers.update(HandlerRegistry._map_extensions(YamlHandler, ".yaml", ".yml"))
+        handlers.update(HandlerRegistry._map_extensions(TomlHandler, ".toml"))
+        handlers.update(HandlerRegistry._map_extensions(IniHandler, ".ini", ".cfg"))
+        handlers.update(HandlerRegistry._map_extensions(EnvHandler, ".env"))
+        handlers.update(HandlerRegistry._map_extensions(PlainTextHandler, ".txt", ".md", ".log", ".csv"))
+        return handlers
+
+    @staticmethod
+    def _map_extensions(handler_cls: type, *extensions: str) -> dict[str, type]:
+        return {extension: handler_cls for extension in extensions}
+
+    def create_handler(self, file_path) -> Optional[object]:
+        handler_cls = self._handlers.get(Path(file_path).suffix.lower())
+        if handler_cls is None:
+            return None
+        try:
+            return handler_cls()
+        except Exception:
+            return None
+
+    def supported_extensions(self) -> list[str]:
+        return sorted(self._handlers.keys())
+
+    def is_supported(self, file_path) -> bool:
+        return Path(file_path).suffix.lower() in self._handlers
+
+
+_registry: Optional[HandlerRegistry] = None
+
+
+def _get_registry() -> HandlerRegistry:
+    global _registry
+    if _registry is None:
+        _registry = HandlerRegistry()
+    return _registry
 
 
 def get_handler(file_path):
     """Get handler instance for a file."""
-    suffix = Path(file_path).suffix.lower()
-    if suffix not in FILE_TYPE_MAP:
-        return None
-    _, class_name = FILE_TYPE_MAP[suffix]
-    cls = HANDLER_CLASSES.get(class_name)
-    if cls is None:
-        return None
-    try:
-        return cls()
-    except Exception:
-        return None
+    return _get_registry().create_handler(file_path)
 
 
 def process_file(file_path, scanner_engine, strategy, output_dir) -> Tuple[Optional[Path], dict]:
@@ -75,8 +82,8 @@ def process_file(file_path, scanner_engine, strategy, output_dir) -> Tuple[Optio
 
 
 def get_supported_extensions():
-    return sorted(set(FILE_TYPE_MAP.keys()))
+    return _get_registry().supported_extensions()
 
 
 def is_supported(file_path):
-    return Path(file_path).suffix.lower() in FILE_TYPE_MAP
+    return _get_registry().is_supported(file_path)
