@@ -2,29 +2,14 @@
 
 from pathlib import Path
 from typing import Iterable, List, Optional, Tuple
-import hashlib
 
 from handlers.common import build_output_path, coerce_strategy, match_to_dict
+from redaction_utils import apply_redaction
 from scanner.models import SensitiveMatch, RedactionStrategy
 
 
 def _mask_value(value: str, strategy: RedactionStrategy, match_type: str = "other") -> str:
-    if strategy == RedactionStrategy.FULL:
-        return '*' * len(value)
-    if strategy == RedactionStrategy.MASK:
-        if len(value) <= 4:
-            return '*' * len(value)
-        start = min(3, len(value) // 3)
-        end = min(4, len(value) // 3)
-        return value[:start] + '*' * (len(value) - start - end) + value[-end:]
-    if strategy == RedactionStrategy.PARTIAL:
-        if len(value) <= 4:
-            return '*' * len(value)
-        return value[:2] + '*' * (len(value) - 4) + value[-2:]
-    if strategy == RedactionStrategy.HASH:
-        digest = hashlib.sha256(value.encode()).hexdigest()[:16]
-        return f"[{digest}]"
-    return f"[{match_type}_REDACTED]"
+    return apply_redaction(value=value, strategy=strategy, match_type=match_type)
 
 
 def _redact_text_simple(text: str, matches: List[SensitiveMatch], strategy: RedactionStrategy) -> str:

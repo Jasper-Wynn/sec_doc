@@ -14,6 +14,7 @@ from handlers.common import (
     match_to_dict,
     scan_structured_value,
 )
+from redaction_utils import apply_redaction
 from scanner.engine import ScannerEngine
 from scanner.models import SensitiveMatch, RedactionStrategy
 
@@ -229,26 +230,12 @@ class CodeHandler:
     @staticmethod
     def _apply_strategy(original: str, value: str, strategy: RedactionStrategy,
                         match_type: str, metadata: dict | None = None) -> str:
-        import hashlib
-        if metadata and metadata.get("structured_full_value"):
-            return '*' * len(original)
-        if strategy == RedactionStrategy.FULL:
-            return '*' * len(original)
-        elif strategy == RedactionStrategy.MASK:
-            if len(original) <= 4:
-                return '*' * len(original)
-            s = min(3, len(original) // 3)
-            e = min(4, len(original) // 3)
-            return original[:s] + '*' * (len(original) - s - e) + original[-e:]
-        elif strategy == RedactionStrategy.PARTIAL:
-            if len(original) <= 4:
-                return '*' * len(original)
-            return original[:2] + '*' * (len(original) - 4) + original[-2:]
-        elif strategy == RedactionStrategy.HASH:
-            return hashlib.sha256(value.encode()).hexdigest()[:16]
-        elif strategy == RedactionStrategy.REPLACE:
-            return f"[{match_type}_REDACTED]"
-        return '*' * len(original)
+        return apply_redaction(
+            value=original,
+            strategy=strategy,
+            match_type=match_type,
+            structured_full_value=bool(metadata and metadata.get("structured_full_value")),
+        )
 
     def save(self, output_path: str, content: Optional[str] = None) -> bool:
         try:

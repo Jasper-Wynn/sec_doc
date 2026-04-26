@@ -1,6 +1,5 @@
 """Presidio-backed scanner engine with plugin-based custom recognizers."""
 
-import hashlib
 import os
 import tempfile
 from typing import List, Dict, Optional
@@ -10,6 +9,7 @@ from presidio_analyzer import AnalyzerEngine, RecognizerRegistry
 from presidio_analyzer import EntityRecognizer, RecognizerResult
 from presidio_anonymizer import AnonymizerEngine
 
+from redaction_utils import apply_redaction
 from scanner.models import SensitiveMatch, RedactionStrategy, RedactionDetail
 from scanner.plugin_interface import PluginLoader, DetectorPlugin
 
@@ -212,25 +212,12 @@ class PresidioScannerEngine:
 
     def _apply(self, original: str, value: str, strategy: RedactionStrategy,
                match_type: str, metadata: Optional[Dict] = None) -> str:
-        if metadata and metadata.get("structured_full_value"):
-            return '*' * len(original)
-        if strategy == RedactionStrategy.FULL:
-            return '*' * len(original)
-        elif strategy == RedactionStrategy.MASK:
-            if len(original) <= 4:
-                return '*' * len(original)
-            s = min(3, len(original) // 3)
-            e = min(4, len(original) // 3)
-            return original[:s] + '*' * (len(original) - s - e) + original[-e:]
-        elif strategy == RedactionStrategy.PARTIAL:
-            if len(original) <= 4:
-                return '*' * len(original)
-            return original[:2] + '*' * (len(original) - 4) + original[-2:]
-        elif strategy == RedactionStrategy.HASH:
-            return hashlib.sha256(value.encode()).hexdigest()[:16]
-        elif strategy == RedactionStrategy.REPLACE:
-            return f"[{match_type}_REDACTED]"
-        return '*' * len(original)
+        return apply_redaction(
+            value=original,
+            strategy=strategy,
+            match_type=match_type,
+            structured_full_value=bool(metadata and metadata.get("structured_full_value")),
+        )
 
     # ── dedup exact duplicate spans only ──────────────────────────
 
