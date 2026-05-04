@@ -9,14 +9,14 @@
 推荐使用项目虚拟环境：
 
 ```bash
-/Users/cjw/.virtualenvs/sec_doc/bin/python --version
+python3 --version
 ```
 
 如果依赖未安装：
 
 ```bash
 cd /Users/cjw/code/my-git/new/sec_doc
-/Users/cjw/.virtualenvs/sec_doc/bin/pip install -r requirements.txt
+pip install -r requirements.txt
 ```
 
 ---
@@ -38,7 +38,7 @@ python scripts/run_fixture_redact.py
 ### 2.2 手动执行 CLI
 
 ```bash
-/Users/cjw/.virtualenvs/sec_doc/bin/python main.py redact tests/fixtures -o /tmp/secdoc_verify -r -s mask -v
+python3 main.py redact tests/fixtures -o /tmp/secdoc_verify -r -s mask -v
 ```
 
 ---
@@ -47,12 +47,12 @@ python scripts/run_fixture_redact.py
 
 当前仓库已经补了最关键的回归测试：
 
-- [tests/test_redaction_behavior.py](/Users/cjw/code/my-git/new/sec_doc/tests/test_redaction_behavior.py:1)
+- [tests/test_redaction_behavior.py](tests/test_redaction_behavior.py:1)
 
 运行：
 
 ```bash
-/Users/cjw/.virtualenvs/sec_doc/bin/python -m unittest tests.test_redaction_behavior
+python3 -m unittest tests.test_redaction_behavior
 ```
 
 当前覆盖：
@@ -67,7 +67,7 @@ python scripts/run_fixture_redact.py
 在当前实现下，执行：
 
 ```bash
-/Users/cjw/.virtualenvs/sec_doc/bin/python main.py redact tests/fixtures -o /tmp/secdoc_verify -r -s mask -v
+python3 main.py redact tests/fixtures -o /tmp/secdoc_verify -r -s mask -v
 ```
 
 应得到：
@@ -159,37 +159,37 @@ D3 -> 320***********2345
 ### 文本文件
 
 ```bash
-/Users/cjw/.virtualenvs/sec_doc/bin/python main.py redact tests/fixtures/test.txt -o /tmp/out_txt -s mask -v
+python3 main.py redact tests/fixtures/test.txt -o /tmp/out_txt -s mask -v
 ```
 
 ### JSON
 
 ```bash
-/Users/cjw/.virtualenvs/sec_doc/bin/python main.py redact tests/fixtures/test.json -o /tmp/out_json -s mask -v
+python3 main.py redact tests/fixtures/test.json -o /tmp/out_json -s mask -v
 ```
 
 ### YAML
 
 ```bash
-/Users/cjw/.virtualenvs/sec_doc/bin/python main.py redact tests/fixtures/test.yaml -o /tmp/out_yaml -s mask -v
+python3 main.py redact tests/fixtures/test.yaml -o /tmp/out_yaml -s mask -v
 ```
 
 ### ENV
 
 ```bash
-/Users/cjw/.virtualenvs/sec_doc/bin/python main.py redact tests/fixtures/test.env -o /tmp/out_env -s mask -v
+python3 main.py redact tests/fixtures/test.env -o /tmp/out_env -s mask -v
 ```
 
 ### Python
 
 ```bash
-/Users/cjw/.virtualenvs/sec_doc/bin/python main.py redact tests/fixtures/test.py -o /tmp/out_py -s mask -v
+python3 main.py redact tests/fixtures/test.py -o /tmp/out_py -s mask -v
 ```
 
 ### XLSX
 
 ```bash
-/Users/cjw/.virtualenvs/sec_doc/bin/python main.py redact tests/fixtures/test.xlsx -o /tmp/out_xlsx -s mask -v
+python3 main.py redact tests/fixtures/test.xlsx -o /tmp/out_xlsx -s mask -v
 ```
 
 ---

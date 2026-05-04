@@ -9,9 +9,7 @@ import sys
 
 def main() -> int:
     root_dir = Path(__file__).resolve().parents[1]
-    python_bin = Path("/Users/cjw/.virtualenvs/sec_doc/bin/python")
-    if not python_bin.exists():
-        python_bin = Path(sys.executable)
+    python_bin = Path(sys.executable)
 
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     output_dir = root_dir / "tests" / "manual_runs" / timestamp

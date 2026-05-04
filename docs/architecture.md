@@ -46,7 +46,7 @@ flowchart TD
 
 ### 2.2 调度层
 
-[file_dispatcher.py](/Users/cjw/code/my-git/new/sec_doc/file_dispatcher.py:1) 维护：
+[file_dispatcher.py](file_dispatcher.py:1) 维护：
 
 - `FILE_TYPE_MAP`
 - `HANDLER_CLASSES`
@@ -59,16 +59,16 @@ flowchart TD
 
 处理器分为四类：
 
-- [handlers/plaintext_handler.py](/Users/cjw/code/my-git/new/sec_doc/handlers/plaintext_handler.py:1)
-- [handlers/config_handler.py](/Users/cjw/code/my-git/new/sec_doc/handlers/config_handler.py:1)
-- [handlers/code_handler.py](/Users/cjw/code/my-git/new/sec_doc/handlers/code_handler.py:1)
-- [handlers/office_handler.py](/Users/cjw/code/my-git/new/sec_doc/handlers/office_handler.py:1)
+- [handlers/plaintext_handler.py](handlers/plaintext_handler.py:1)
+- [handlers/config_handler.py](handlers/config_handler.py:1)
+- [handlers/code_handler.py](handlers/code_handler.py:1)
+- [handlers/office_handler.py](handlers/office_handler.py:1)
 
-共享辅助逻辑在 [utils/common.py](/Users/cjw/code/my-git/new/sec_doc/utils/common.py:1)。
+共享辅助逻辑在 [utils/common.py](utils/common.py:1)。
 
 ### 2.4 引擎层
 
-[scanner/presidio_engine.py](/Users/cjw/code/my-git/new/sec_doc/scanner/presidio_engine.py:1) 是核心扫描与脱敏引擎。
+[scanner/presidio_engine.py](scanner/presidio_engine.py:1) 是核心扫描与脱敏引擎。
 
 职责：
 
@@ -80,7 +80,7 @@ flowchart TD
 
 ### 2.5 插件层
 
-[scanner/plugin_interface.py](/Users/cjw/code/my-git/new/sec_doc/scanner/plugin_interface.py:1) 提供：
+[scanner/plugin_interface.py](scanner/plugin_interface.py:1) 提供：
 
 - `@rule`
 - `DetectorPlugin`
@@ -129,13 +129,13 @@ flowchart TD
 
 这套逻辑在：
 
-- [utils/common.py](/Users/cjw/code/my-git/new/sec_doc/utils/common.py:1)
-- [handlers/config_handler.py](/Users/cjw/code/my-git/new/sec_doc/handlers/config_handler.py:1)
-- [handlers/code_handler.py](/Users/cjw/code/my-git/new/sec_doc/handlers/code_handler.py:1)
+- [utils/common.py](utils/common.py:1)
+- [handlers/config_handler.py](handlers/config_handler.py:1)
+- [handlers/code_handler.py](handlers/code_handler.py:1)
 
 ## 3.3 身份证策略
 
-[plugins/id_card.py](/Users/cjw/code/my-git/new/sec_doc/plugins/id_card.py:1) 当前是“两层命中”：
+[plugins/id_card.py](plugins/id_card.py:1) 当前是“两层命中”：
 
 - 校验码正确：高置信度命中
 - 校验码错误但生日结构合法：低置信度命中
@@ -146,7 +146,7 @@ flowchart TD
 
 ## 4. 当前脱敏策略
 
-统一字符串脱敏逻辑在 [utils/redaction.py](/Users/cjw/code/my-git/new/sec_doc/utils/redaction.py:1)。
+统一字符串脱敏逻辑在 [utils/redaction.py](utils/redaction.py:1)。
 
 支持策略：
 
@@ -236,15 +236,15 @@ flowchart TD
 
 ## 9. 关键文件索引
 
-- [main.py](/Users/cjw/code/my-git/new/sec_doc/main.py:1)
-- [cli.py](/Users/cjw/code/my-git/new/sec_doc/cli.py:1)
-- [file_dispatcher.py](/Users/cjw/code/my-git/new/sec_doc/file_dispatcher.py:1)
-- [utils/common.py](/Users/cjw/code/my-git/new/sec_doc/utils/common.py:1)
-- [handlers/config_handler.py](/Users/cjw/code/my-git/new/sec_doc/handlers/config_handler.py:1)
-- [handlers/code_handler.py](/Users/cjw/code/my-git/new/sec_doc/handlers/code_handler.py:1)
-- [handlers/office_handler.py](/Users/cjw/code/my-git/new/sec_doc/handlers/office_handler.py:1)
-- [scanner/presidio_engine.py](/Users/cjw/code/my-git/new/sec_doc/scanner/presidio_engine.py:1)
-- [scanner/plugin_interface.py](/Users/cjw/code/my-git/new/sec_doc/scanner/plugin_interface.py:1)
-- [plugins/id_card.py](/Users/cjw/code/my-git/new/sec_doc/plugins/id_card.py:1)
-- [plugins/sensitive_key.py](/Users/cjw/code/my-git/new/sec_doc/plugins/sensitive_key.py:1)
-- [utils/redaction.py](/Users/cjw/code/my-git/new/sec_doc/utils/redaction.py:1)
+- [main.py](main.py:1)
+- [cli.py](cli.py:1)
+- [file_dispatcher.py](file_dispatcher.py:1)
+- [utils/common.py](utils/common.py:1)
+- [handlers/config_handler.py](handlers/config_handler.py:1)
+- [handlers/code_handler.py](handlers/code_handler.py:1)
+- [handlers/office_handler.py](handlers/office_handler.py:1)
+- [scanner/presidio_engine.py](scanner/presidio_engine.py:1)
+- [scanner/plugin_interface.py](scanner/plugin_interface.py:1)
+- [plugins/id_card.py](plugins/id_card.py:1)
+- [plugins/sensitive_key.py](plugins/sensitive_key.py:1)
+- [utils/redaction.py](utils/redaction.py:1)

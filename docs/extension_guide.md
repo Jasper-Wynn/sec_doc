@@ -25,7 +25,7 @@ plugins/
 
 插件基类和加载器：
 
-- [scanner/plugin_interface.py](/Users/cjw/code/my-git/new/sec_doc/scanner/plugin_interface.py:1)
+- [scanner/plugin_interface.py](scanner/plugin_interface.py:1)
 
 ### 2.1 最简单的插件
 
@@ -93,15 +93,15 @@ def _validate(self, value: str) -> bool:
 
 实现位置：
 
-- [utils/common.py](/Users/cjw/code/my-git/new/sec_doc/utils/common.py:1)
-- [handlers/config_handler.py](/Users/cjw/code/my-git/new/sec_doc/handlers/config_handler.py:1)
-- [handlers/code_handler.py](/Users/cjw/code/my-git/new/sec_doc/handlers/code_handler.py:1)
+- [utils/common.py](utils/common.py:1)
+- [handlers/config_handler.py](handlers/config_handler.py:1)
+- [handlers/code_handler.py](handlers/code_handler.py:1)
 
 ### 3.2 如何扩展更多结构化 key
 
 最直接的做法是扩展：
 
-- [plugins/sensitive_key.py](/Users/cjw/code/my-git/new/sec_doc/plugins/sensitive_key.py:1)
+- [plugins/sensitive_key.py](plugins/sensitive_key.py:1)
 
 例如把新的 key 名加入 `_SENSITIVE_KEYS`：
 
@@ -155,7 +155,7 @@ handlers/
 
 修改：
 
-- [file_dispatcher.py](/Users/cjw/code/my-git/new/sec_doc/file_dispatcher.py:1)
+- [file_dispatcher.py](file_dispatcher.py:1)
 
 需要同步两处：
 
@@ -175,11 +175,11 @@ HANDLER_CLASSES["XmlHandler"] = XmlHandler
 
 统一脱敏实现现在在：
 
-- [utils/redaction.py](/Users/cjw/code/my-git/new/sec_doc/utils/redaction.py:1)
+- [utils/redaction.py](utils/redaction.py:1)
 
 如果要新增策略：
 
-1. 在 [scanner/models.py](/Users/cjw/code/my-git/new/sec_doc/scanner/models.py:1) 的 `RedactionStrategy` 增加枚举
+1. 在 [scanner/models.py](scanner/models.py:1) 的 `RedactionStrategy` 增加枚举
 2. 在 `utils/redaction.py` 的 `apply_redaction()` 增加对应分支
 3. 如有必要，同步 CLI 可选项
 
@@ -249,7 +249,7 @@ HANDLER_CLASSES["XmlHandler"] = XmlHandler
 ### 8.1 跑自动化测试
 
 ```bash
-/Users/cjw/.virtualenvs/sec_doc/bin/python -m unittest tests.test_redaction_behavior
+python3 -m unittest tests.test_redaction_behavior
 ```
 
 ### 8.2 跑全量 fixtures
@@ -261,7 +261,7 @@ python scripts/run_fixture_redact.py
 ### 8.3 直接用 CLI 指定输出目录
 
 ```bash
-/Users/cjw/.virtualenvs/sec_doc/bin/python main.py redact tests/fixtures -o /tmp/secdoc_verify -r -s mask -v
+python3 main.py redact tests/fixtures -o /tmp/secdoc_verify -r -s mask -v
 ```
 
 ---
