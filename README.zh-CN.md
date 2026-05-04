@@ -39,6 +39,11 @@ cd sec_doc
 pip install -r requirements.txt
 ```
 
+> **可选的 spaCy 模型** — SecDoc 无需安装任何 spaCy 模型即可正常工作。如果你需要检测 **人名（PERSON）** 和 **地点（LOCATION）**，可以安装轻量英文模型：
+> ```bash
+> python -m spacy download en_core_web_sm
+> ```
+
 ## 快速开始
 
 ### 扫描（预览模式，不修改文件）

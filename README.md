@@ -43,6 +43,11 @@ cd sec_doc
 pip install -r requirements.txt
 ```
 
+> **Optional spaCy model** — SecDoc works out of the box without any spaCy model. If you want **PERSON** and **LOCATION** detection, install a small English model:
+> ```bash
+> python -m spacy download en_core_web_sm
+> ```
+
 ## Quick Start
 
 ### Scan (dry-run)

@@ -1,17 +1,148 @@
-"""Presidio-backed scanner engine with plugin-based custom recognizers."""
+"""Presidio-backed scanner engine with plugin-based custom recognizers.
 
+This module handles the optional spaCy NLP model dependency gracefully:
+- If a spaCy model is available, Presidio's full recognizers (including PERSON,
+  LOCATION) are loaded.
+- If not, the engine falls back to a no-op NLP engine and only loads
+  regex-based recognizers (EMAIL, IP, PHONE, CREDIT_CARD, etc.) plus
+  our custom plugins.
+"""
+
+import logging
 import os
 import tempfile
-from typing import List, Dict, Optional
+from typing import Iterator, Iterable, List, Dict, Optional, Tuple
 from pathlib import Path
+
+import spacy
 
 from presidio_analyzer import AnalyzerEngine, RecognizerRegistry
 from presidio_analyzer import EntityRecognizer, RecognizerResult
+from presidio_analyzer.nlp_engine import NlpArtifacts, NlpEngine
 from presidio_anonymizer import AnonymizerEngine
 
 from scanner.models import SensitiveMatch, RedactionStrategy, RedactionDetail
 from scanner.plugin_interface import PluginLoader, DetectorPlugin
 from utils.redaction import apply_redaction
+
+logger = logging.getLogger(__name__)
+
+
+# ── No-op NLP engine for environments without a spaCy model ────────────
+
+class NoOpNlpEngine(NlpEngine):
+    """Minimal NLP engine that satisfies Presidio's interface without a model.
+
+    Uses ``spacy.blank("en")`` (no download required) to produce the
+    ``NlpArtifacts`` that Presidio's ``AnalyzerEngine.analyze`` expects.
+    Only regex-based recognizers work with this engine.
+    """
+
+    engine_name = "no_op"
+    is_available = True
+
+    def __init__(self) -> None:
+        self._nlp: Optional[Dict[str, spacy.language.Language]] = None
+
+    def load(self) -> None:
+        self._nlp = {"en": spacy.blank("en")}
+
+    def is_loaded(self) -> bool:
+        return self._nlp is not None
+
+    def process_text(self, text: str, language: str) -> NlpArtifacts:
+        doc = self._nlp[language](text)
+        tokens_indices = [t.idx for t in doc]
+        lemmas = [t.lemma_ for t in doc]
+        return NlpArtifacts(
+            entities=[],
+            tokens=doc,
+            tokens_indices=tokens_indices,
+            lemmas=lemmas,
+            nlp_engine=self,
+            language=language,
+        )
+
+    def process_batch(
+        self,
+        texts: Iterable[str],
+        language: str,
+        batch_size: int = 1,
+        n_process: int = 1,
+        **kwargs,
+    ) -> Iterator[Tuple[str, NlpArtifacts]]:
+        for text in texts:
+            yield text, self.process_text(text, language)
+
+    def is_stopword(self, word: str, language: str) -> bool:
+        return False
+
+    def is_punct(self, word: str, language: str) -> bool:
+        return False
+
+    def get_supported_entities(self) -> List[str]:
+        return []
+
+    def get_supported_languages(self) -> List[str]:
+        return ["en"]
+
+
+# ── Engine factory with graceful degradation ───────────────────────────
+
+def _try_load_spacy_model(model_name: str) -> Optional[spacy.language.Language]:
+    """Return the loaded spaCy model, or None if not installed."""
+    try:
+        if spacy.util.is_package(model_name) or Path(model_name).exists():
+            return spacy.load(model_name)
+    except Exception:
+        pass
+    return None
+
+
+def _create_analyzer_engine() -> Tuple[AnalyzerEngine, bool]:
+    """Create an AnalyzerEngine, falling back if spaCy models are missing.
+
+    Returns (analyzer_engine, has_nlp_model).
+    *has_nlp_model* tells the caller whether PERSON / LOCATION etc. are available.
+    """
+    # Prefer the small model; many users won't have the large one.
+    spacy_models = ["en_core_web_sm", "en_core_web_lg"]
+    loaded_nlp: Optional[spacy.language.Language] = None
+    loaded_name: Optional[str] = None
+
+    for name in spacy_models:
+        nlp = _try_load_spacy_model(name)
+        if nlp is not None:
+            loaded_nlp = nlp
+            loaded_name = name
+            break
+
+    if loaded_nlp is not None:
+        logger.info("Using spaCy model: %s", loaded_name)
+        # Default path — let Presidio build its own registry + NLP engine.
+        return AnalyzerEngine(), True
+
+    logger.warning(
+        "No spaCy English model found (tried %s). "
+        "Falling back to regex-only recognizers. "
+        "PERSON and LOCATION entities will not be detected. "
+        "Install a model with: python -m spacy download en_core_web_sm",
+        spacy_models,
+    )
+
+    # Fallback path — no-op NLP engine + registry without SpacyRecognizer.
+    nlp_engine = NoOpNlpEngine()
+    nlp_engine.load()
+
+    registry = RecognizerRegistry()
+    registry.load_predefined_recognizers(languages=["en"])
+
+    # SpacyRecognizer is the only one that needs a real spaCy model.
+    registry.recognizers = [
+        r for r in registry.recognizers if r.name != "SpacyRecognizer"
+    ]
+
+    return AnalyzerEngine(registry=registry, nlp_engine=nlp_engine), False
 
 
 # ── Bridge: our plugin → Presidio EntityRecognizer ────────────────────
@@ -66,9 +197,11 @@ class PresidioScannerEngine:
     """Presidio analyzer + our plugins as custom recognizers + our file handlers."""
 
     # Presidio built-in entity types we enable (URL excluded — too noisy)
-    BUILTIN_ENTITIES = [
+    # PERSON and LOCATION require a spaCy model; they are appended dynamically
+    # in load_plugins() when a model is present.
+    _BASE_BUILTIN_ENTITIES = [
         "EMAIL_ADDRESS", "IP_ADDRESS",
-        "PERSON", "LOCATION", "CREDIT_CARD", "US_SSN",
+        "CREDIT_CARD", "US_SSN",
     ]
 
     def __init__(self, plugins_dir: Optional[str] = None):
@@ -77,6 +210,7 @@ class PresidioScannerEngine:
         self._plugins: Dict[str, DetectorPlugin] = {}
         self._analyzer: Optional[AnalyzerEngine] = None
         self._anonymizer = AnonymizerEngine()
+        self._builtin_entities: List[str] = list(self._BASE_BUILTIN_ENTITIES)
 
     @staticmethod
     def _configure_tldextract() -> None:
@@ -95,16 +229,19 @@ class PresidioScannerEngine:
         """Load our plugins AND register them as Presidio recognizers."""
         self._plugins = self._loader.load_all()
 
-        # Build Presidio registry with built-in + our custom recognizers
-        registry = RecognizerRegistry()
-        registry.load_predefined_recognizers(languages=["en"])
+        # Create AnalyzerEngine with graceful fallback for missing spaCy models.
+        self._analyzer, has_nlp_model = _create_analyzer_engine()
+
+        if has_nlp_model:
+            self._builtin_entities = self._BASE_BUILTIN_ENTITIES + ["PERSON", "LOCATION"]
+        else:
+            self._builtin_entities = list(self._BASE_BUILTIN_ENTITIES)
 
         # Register each plugin as an EntityRecognizer
         for plugin in self._plugins.values():
             recognizer = PluginEntityRecognizer(plugin)
-            registry.add_recognizer(recognizer)
+            self._analyzer.registry.add_recognizer(recognizer)
 
-        self._analyzer = AnalyzerEngine(registry=registry)
         return self
 
     # ── plugin management ─────────────────────────────────────────
@@ -114,11 +251,13 @@ class PresidioScannerEngine:
 
     def enable_plugin(self, name: str) -> None:
         p = self._plugins.get(name)
-        if p: p.enable()
+        if p:
+            p.enable()
 
     def disable_plugin(self, name: str) -> None:
         p = self._plugins.get(name)
-        if p: p.disable()
+        if p:
+            p.disable()
 
     def enable_only(self, names: List[str]) -> None:
         self._loader.enable_only(names)
@@ -138,7 +277,7 @@ class PresidioScannerEngine:
 
         # Build entity list: enabled plugin types + Presidio built-in types
         enabled_types = [p.meta.type for p in self.enabled_plugins]
-        all_entities = list(set(enabled_types + self.BUILTIN_ENTITIES))
+        all_entities = list(set(enabled_types + self._builtin_entities))
 
         results = self._analyzer.analyze(
             text=text,
