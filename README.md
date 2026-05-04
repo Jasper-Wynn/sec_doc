@@ -43,10 +43,62 @@ cd sec_doc
 pip install -r requirements.txt
 ```
 
-> **Optional spaCy model** — SecDoc works out of the box without any spaCy model. If you want **PERSON** and **LOCATION** detection, install a small English model:
-> ```bash
-> python -m spacy download en_core_web_sm
-> ```
+## NLP Model (Optional but Recommended)
+
+SecDoc works **without any spaCy model**, but **PERSON** and **LOCATION** detection require one.
+
+### Default model
+
+| Attribute | Value |
+|-----------|-------|
+| Name | `en_core_web_sm` |
+| Size | ~15 MB |
+| Source | [Explosion](https://explosion.ai) |
+| Models hub | https://spacy.io/models/en |
+| License | MIT |
+| Pipeline | tok2vec, tagger, parser, attribute_ruler, lemmatizer, **ner** |
+| Entities | PERSON, ORG, GPE (location), DATE_TIME, MONEY, PRODUCT, … |
+
+### Where the model lives
+
+The model is stored under the project root in the **`models/`** directory:
+
+```
+sec_doc/
+├── models/
+│   └── en_core_web_sm/      ← model data lives here
+├── scanner/
+├── plugins/
+└── ...
+```
+
+### Automatic download
+
+On the first run, if the model is missing, SecDoc will **automatically download it** via spaCy's CLI and copy the data into `models/`. No manual action is required.
+
+If you prefer to install it manually:
+
+```bash
+python -m spacy download en_core_web_sm
+```
+
+### Switching to a different model
+
+Open `scanner/model_manager.py` and change `DEFAULT_SPACY_MODEL`:
+
+```python
+DEFAULT_SPACY_MODEL = "en_core_web_md"   # ~40 MB, better accuracy
+# or
+DEFAULT_SPACY_MODEL = "en_core_web_lg"   # ~400 MB, best accuracy
+```
+
+| Model | Size | Accuracy | Speed |
+|-------|------|----------|-------|
+| `en_core_web_sm` | ~15 MB | Good | Fastest |
+| `en_core_web_md` | ~40 MB | Better | Fast |
+| `en_core_web_lg` | ~400 MB | Best | Slower |
+
+After changing the constant, delete the old `models/` directory so SecDoc re-downloads the new model on the next run.
 
 ## Quick Start
 

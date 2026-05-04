@@ -18,11 +18,12 @@ import spacy
 
 from presidio_analyzer import AnalyzerEngine, RecognizerRegistry
 from presidio_analyzer import EntityRecognizer, RecognizerResult
-from presidio_analyzer.nlp_engine import NlpArtifacts, NlpEngine
+from presidio_analyzer.nlp_engine import NlpArtifacts, NlpEngine, SpacyNlpEngine
 from presidio_anonymizer import AnonymizerEngine
 
 from scanner.models import SensitiveMatch, RedactionStrategy, RedactionDetail
 from scanner.plugin_interface import PluginLoader, DetectorPlugin
+from scanner.model_manager import DEFAULT_SPACY_MODEL, load_model as load_spacy_model
 from utils.redaction import apply_redaction
 
 logger = logging.getLogger(__name__)
@@ -89,46 +90,36 @@ class NoOpNlpEngine(NlpEngine):
 
 # ── Engine factory with graceful degradation ───────────────────────────
 
-def _try_load_spacy_model(model_name: str) -> Optional[spacy.language.Language]:
-    """Return the loaded spaCy model, or None if not installed."""
-    try:
-        if spacy.util.is_package(model_name) or Path(model_name).exists():
-            return spacy.load(model_name)
-    except Exception:
-        pass
-    return None
-
-
 def _create_analyzer_engine() -> Tuple[AnalyzerEngine, bool]:
-    """Create an AnalyzerEngine, falling back if spaCy models are missing.
+    """Create an AnalyzerEngine, loading the spaCy model from a local path.
+
+    The model lives in ``models/`` under the project root. If it is missing,
+    ``scanner.model_manager`` will attempt to download it automatically.
 
     Returns (analyzer_engine, has_nlp_model).
     *has_nlp_model* tells the caller whether PERSON / LOCATION etc. are available.
     """
-    # Prefer the small model; many users won't have the large one.
-    spacy_models = ["en_core_web_sm", "en_core_web_lg"]
-    loaded_nlp: Optional[spacy.language.Language] = None
-    loaded_name: Optional[str] = None
+    try:
+        nlp = load_spacy_model(DEFAULT_SPACY_MODEL)
+        logger.info("Using spaCy model: %s (loaded from project-local path)", DEFAULT_SPACY_MODEL)
 
-    for name in spacy_models:
-        nlp = _try_load_spacy_model(name)
-        if nlp is not None:
-            loaded_nlp = nlp
-            loaded_name = name
-            break
+        # Inject the locally-loaded model into a SpacyNlpEngine so that
+        # Presidio does not try to resolve the model name via pip/import.
+        spacy_engine = SpacyNlpEngine()
+        spacy_engine.nlp = {"en": nlp}
 
-    if loaded_nlp is not None:
-        logger.info("Using spaCy model: %s", loaded_name)
-        # Default path — let Presidio build its own registry + NLP engine.
-        return AnalyzerEngine(), True
+        # Let Presidio build the default registry (including SpacyRecognizer)
+        # around our custom NLP engine.
+        return AnalyzerEngine(nlp_engine=spacy_engine), True
 
-    logger.warning(
-        "No spaCy English model found (tried %s). "
-        "Falling back to regex-only recognizers. "
-        "PERSON and LOCATION entities will not be detected. "
-        "Install a model with: python -m spacy download en_core_web_sm",
-        spacy_models,
-    )
+    except Exception as exc:
+        logger.warning(
+            "Could not load spaCy model '%s' from local path: %s. "
+            "Falling back to regex-only recognizers. "
+            "PERSON and LOCATION entities will not be detected. "
+            "To fix this, run: python -m spacy download %s",
+            DEFAULT_SPACY_MODEL, exc, DEFAULT_SPACY_MODEL,
+        )
 
     # Fallback path — no-op NLP engine + registry without SpacyRecognizer.
     nlp_engine = NoOpNlpEngine()

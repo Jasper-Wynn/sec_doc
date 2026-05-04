@@ -39,10 +39,62 @@ cd sec_doc
 pip install -r requirements.txt
 ```
 
-> **可选的 spaCy 模型** — SecDoc 无需安装任何 spaCy 模型即可正常工作。如果你需要检测 **人名（PERSON）** 和 **地点（LOCATION）**，可以安装轻量英文模型：
-> ```bash
-> python -m spacy download en_core_web_sm
-> ```
+## NLP 模型管理（可选但推荐）
+
+SecDoc **无需 spaCy 模型即可运行**，但检测 **人名（PERSON）** 和 **地点（LOCATION）** 等实体需要模型支持。
+
+### 默认模型
+
+| 属性 | 值 |
+|-----------|-------|
+| 名称 | `en_core_web_sm` |
+| 大小 | ~15 MB |
+| 来源 | [Explosion](https://explosion.ai) |
+| 模型中心 | https://spacy.io/models/en |
+| 许可证 | MIT |
+| 管道组件 | tok2vec, tagger, parser, attribute_ruler, lemmatizer, **ner** |
+| 提供实体 | PERSON, ORG, GPE（地点）, DATE_TIME, MONEY, PRODUCT 等 |
+
+### 模型存储位置
+
+模型数据存放在项目根目录的 **`models/`** 文件夹中：
+
+```
+sec_doc/
+├── models/
+│   └── en_core_web_sm/      ← 模型数据存放于此
+├── scanner/
+├── plugins/
+└── ...
+```
+
+### 自动下载
+
+首次运行时如果模型缺失，SecDoc 会通过 spaCy CLI **自动下载** 并将数据复制到 `models/` 目录，无需手动操作。
+
+如果你想手动安装：
+
+```bash
+python -m spacy download en_core_web_sm
+```
+
+### 切换模型
+
+打开 `scanner/model_manager.py`，修改 `DEFAULT_SPACY_MODEL`：
+
+```python
+DEFAULT_SPACY_MODEL = "en_core_web_md"   # ~40 MB，准确率更高
+# 或
+DEFAULT_SPACY_MODEL = "en_core_web_lg"   # ~400 MB，准确率最高
+```
+
+| 模型 | 大小 | 准确率 | 速度 |
+|-------|------|----------|-------|
+| `en_core_web_sm` | ~15 MB | 良好 | 最快 |
+| `en_core_web_md` | ~40 MB | 更高 | 快 |
+| `en_core_web_lg` | ~400 MB | 最高 | 较慢 |
+
+修改后删除旧的 `models/` 目录，下次运行时会自动下载新模型。
 
 ## 快速开始
 
