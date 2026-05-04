@@ -13,6 +13,10 @@
   <a href="#contributing">Contributing</a>
 </p>
 
+<p align="center">
+  <a href="README.zh-CN.md">🇨🇳 中文文档</a>
+</p>
+
 ---
 
 ## Features
